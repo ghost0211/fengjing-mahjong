@@ -1,0 +1,210 @@
+/* ==========================================================================
+   枫泾麻将 · 新中式海派设计令牌
+   古镇翠玉 (jade) / 朱漆雅堂 (cinnabar) / 青花夜月 (night-blue)
+   ========================================================================== */
+
+:root,
+[data-table-skin='jade'] {
+  --bg-0: #091310;
+  --bg-1: #10201b;
+  --bg-2: #172d26;
+  --bg-3: #203d34;
+  --glass: rgba(11, 24, 20, 0.84);
+  --glass-strong: rgba(8, 18, 15, 0.94);
+  --scrim: rgba(4, 10, 8, 0.72);
+
+  --felt-hi: #245747;
+  --felt-mid: #163a2f;
+  --felt-lo: #0b2019;
+  --felt-rim: #06110d;
+
+  --accent: #cc3a2b;
+  --accent-hi: #e85542;
+  --accent-lo: #8d2015;
+  --accent-soft: rgba(204, 58, 43, 0.18);
+
+  --gold: #d8b56c;
+  --gold-hi: #f5dda0;
+  --gold-lo: #967232;
+  --gold-soft: rgba(216, 181, 108, 0.16);
+
+  --jade: #5ab893;
+  --jade-lo: #246a51;
+  --jade-soft: rgba(90, 184, 147, 0.18);
+
+  --text: #f6eedc;
+  --text-2: #c9bea6;
+  --text-3: #8c8675;
+  --text-on-gold: #2b1d07;
+
+  --line: rgba(216, 181, 108, 0.18);
+  --line-2: rgba(216, 181, 108, 0.34);
+  --line-3: rgba(245, 221, 160, 0.62);
+
+  /* 麻将玉骨与牌背（默认象牙翠玉） */
+  --tile-face-1: #fffdf7;
+  --tile-face-2: #f1e6ce;
+  --tile-baida-1: #fffdf0;
+  --tile-baida-2: #f9eac0;
+  --tile-border: #cbb994;
+  --tile-depth: #247256;
+  --tile-depth-lo: #164c38;
+  --tile-back-1: #2a7f60;
+  --tile-back-2: #19543e;
+  --tile-back-line: rgba(245, 221, 160, 0.42);
+  --tile-ink: #1b2430;
+  --tile-red: #c52922;
+  --tile-green: #1b7a47;
+  --tile-navy: #1b3f74;
+  --tile-ring-cut: #fff9eb;
+  --tile-bird-belly: #f6e9c8;
+  --tile-white-frame: #224b8f;
+}
+
+[data-table-skin='cinnabar'] {
+  --bg-0: #110908;
+  --bg-1: #1d100e;
+  --bg-2: #291714;
+  --bg-3: #39201b;
+  --glass: rgba(26, 13, 11, 0.86);
+  --glass-strong: rgba(18, 9, 8, 0.94);
+
+  --felt-hi: #6d2520;
+  --felt-mid: #471512;
+  --felt-lo: #260a09;
+  --felt-rim: #120404;
+
+  --tile-depth: #882d24;
+  --tile-depth-lo: #561812;
+  --tile-back-1: #963228;
+  --tile-back-2: #5a1a14;
+}
+
+[data-table-skin='night-blue'] {
+  --bg-0: #070b14;
+  --bg-1: #0f1526;
+  --bg-2: #17213c;
+  --bg-3: #202e52;
+  --glass: rgba(12, 18, 34, 0.86);
+  --glass-strong: rgba(9, 13, 25, 0.94);
+
+  --felt-hi: #23437d;
+  --felt-mid: #162b56;
+  --felt-lo: #0a1530;
+  --felt-rim: #050a18;
+
+  --text: #eff3fc;
+  --text-2: #b9c5de;
+  --text-3: #7f8ca8;
+  --line: rgba(186, 208, 245, 0.18);
+  --line-2: rgba(186, 208, 245, 0.32);
+
+  --tile-face-1: #fcfdff;
+  --tile-face-2: #eaeff8;
+  --tile-border: #b6c2d8;
+  --tile-depth: #2a539c;
+  --tile-depth-lo: #183469;
+  --tile-back-1: #2f5db0;
+  --tile-back-2: #1a3975;
+}
+
+/* 独立 3 套麻将牌材质风格（可与 3 套桌布任意混搭） */
+[data-tile-style='obsidian-gold'] {
+  --tile-face-1: #272d38;
+  --tile-face-2: #12151c;
+  --tile-baida-1: #413114;
+  --tile-baida-2: #1c1406;
+  --tile-border: #d5ab54;
+  --tile-depth: #c8973a;
+  --tile-depth-lo: #7a5514;
+  --tile-back-1: #cfa046;
+  --tile-back-2: #7b5616;
+  --tile-back-line: rgba(255, 240, 192, 0.55);
+  --tile-ink: #f7de97;
+  --tile-red: #ff5645;
+  --tile-green: #3ce697;
+  --tile-navy: #63b8ff;
+  --tile-ring-cut: #161a23;
+  --tile-bird-belly: #343c4b;
+  --tile-white-frame: #f2cf78;
+}
+
+[data-tile-style='celadon-porcelain'] {
+  --tile-face-1: #effbf6;
+  --tile-face-2: #cde6dc;
+  --tile-baida-1: #f9fbe8;
+  --tile-baida-2: #e7e3b6;
+  --tile-border: #6ba595;
+  --tile-depth: #884528;
+  --tile-depth-lo: #532613;
+  --tile-back-1: #934b2c;
+  --tile-back-2: #582814;
+  --tile-back-line: rgba(246, 224, 178, 0.45);
+  --tile-ink: #13323d;
+  --tile-red: #b92d24;
+  --tile-green: #146b4c;
+  --tile-navy: #174878;
+  --tile-ring-cut: #edf9f4;
+  --tile-bird-belly: #e6f5ee;
+  --tile-white-frame: #1d5685;
+}
+
+:root {
+  --font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+
+  --r-xs: 4px;
+  --r-sm: 7px;
+  --r-md: 11px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+
+  --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.6);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* 牌尺寸令牌（默认桌面/平板宽屏） */
+  --tile-hand-w: 48px;
+  --tile-hand-h: 68px;
+  --tile-meld-w: 32px;
+  --tile-meld-h: 45px;
+  --tile-river-w: 28px;
+  --tile-river-h: 39px;
+  --tile-mini-w: 24px;
+  --tile-mini-h: 34px;
+
+  --tex-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .14 -.04'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* 常规横屏手机适配 */
+@media (max-width: 960px), (max-height: 540px) {
+  :root {
+    --tile-hand-w: 39px;
+    --tile-hand-h: 55px;
+    --tile-meld-w: 26px;
+    --tile-meld-h: 36px;
+    --tile-river-w: 23px;
+    --tile-river-h: 32px;
+    --tile-mini-w: 21px;
+    --tile-mini-h: 29px;
+  }
+}
+
+/* 紧凑小屏横屏手机 */
+@media (max-width: 740px), (max-height: 400px) {
+  :root {
+    --tile-hand-w: 33px;
+    --tile-hand-h: 47px;
+    --tile-meld-w: 22px;
+    --tile-meld-h: 31px;
+    --tile-river-w: 20px;
+    --tile-river-h: 28px;
+    --tile-mini-w: 19px;
+    --tile-mini-h: 26px;
+  }
+}

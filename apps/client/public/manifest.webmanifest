@@ -1,0 +1,18 @@
+{
+  "name": "枫泾麻将",
+  "short_name": "枫泾麻将",
+  "description": "枫泾百搭麻将 · 离线单机与局域网联机牌桌",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0d1a16",
+  "theme_color": "#0d211b",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

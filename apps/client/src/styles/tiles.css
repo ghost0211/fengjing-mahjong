@@ -1,0 +1,186 @@
+/* ==========================================================================
+   2.5D 玉质立体麻将牌样式
+   ========================================================================== */
+
+.mj-tile {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 6px;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), filter 120ms ease;
+}
+
+.mj-size-hand {
+  width: var(--tile-hand-w);
+  height: var(--tile-hand-h);
+}
+
+.mj-size-meld {
+  width: var(--tile-meld-w);
+  height: var(--tile-meld-h);
+}
+
+.mj-size-river {
+  width: var(--tile-river-w);
+  height: var(--tile-river-h);
+}
+
+.mj-size-mini {
+  width: var(--tile-mini-w);
+  height: var(--tile-mini-h);
+}
+
+/* 底部翠玉立体厚度 */
+.mj-depth {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, var(--tile-depth) 0%, var(--tile-depth-lo) 100%);
+  transform: translateY(4px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.45);
+}
+
+.mj-size-river .mj-depth,
+.mj-size-mini .mj-depth {
+  transform: translateY(2.5px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.38);
+}
+
+.mj-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 正面瓷白玉面 */
+.mj-face .mj-body {
+  background: linear-gradient(175deg, var(--tile-face-1) 0%, var(--tile-face-2) 100%);
+  border: 1.5px solid var(--tile-border);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 3px rgba(155, 134, 96, 0.25);
+}
+
+/* 背面翠玉牌背 */
+.mj-back .mj-body {
+  background: linear-gradient(155deg, var(--tile-back-1) 0%, var(--tile-back-2) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+}
+
+.mj-back-pattern {
+  width: 72%;
+  height: 76%;
+  border-radius: 3px;
+  border: 1px solid var(--tile-back-line);
+  background: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 3px,
+    rgba(255, 255, 255, 0.06) 3px,
+    rgba(255, 255, 255, 0.06) 6px
+  );
+}
+
+.mj-svg {
+  width: 92%;
+  height: 92%;
+  display: block;
+}
+
+/* 交互态 */
+.mj-clickable {
+  cursor: pointer;
+}
+
+.mj-clickable:hover:not(.mj-disabled):not(.mj-selected) {
+  transform: translateY(-6px);
+}
+
+.mj-selected {
+  transform: translateY(-14px) !important;
+  z-index: 6;
+}
+
+.mj-selected .mj-body {
+  border-color: var(--gold-hi);
+  box-shadow: 0 0 0 2px rgba(245, 221, 160, 0.65), 0 8px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* 刚摸进的牌向右拉开手感间距 */
+.mj-drawn {
+  margin-left: 11px;
+}
+
+/* 百搭鎏金角标与高光 */
+.mj-baida .mj-body {
+  border-color: #d9a742;
+  background: linear-gradient(175deg, var(--tile-baida-1, #fffdf0) 0%, var(--tile-baida-2, #f9eac0) 100%);
+  box-shadow: inset 0 0 0 1px rgba(217, 167, 66, 0.55);
+}
+
+.mj-baida-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 3px 1px 4px;
+  font-size: 9px;
+  line-height: 1.15;
+  font-weight: 900;
+  color: #382204;
+  background: linear-gradient(135deg, #f8e29f, #d39e38);
+  border-bottom-left-radius: 5px;
+}
+
+.mj-size-mini .mj-baida-tag,
+.mj-size-river .mj-baida-tag {
+  font-size: 7.5px;
+  padding: 0 2px;
+}
+
+/* AI 规则推荐角标 */
+.mj-recommended .mj-body {
+  box-shadow: 0 0 0 2px #f6b83f, 0 0 12px rgba(246, 184, 63, 0.55);
+}
+
+.mj-rec-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 4px 1px 3px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #fff;
+  background: #d9462f;
+  border-bottom-right-radius: 5px;
+}
+
+/* 同牌计数高亮（选中某张手牌时，牌河/副露所有相同牌发光） */
+.mj-highlighted .mj-body {
+  border-color: #55e2ff;
+  box-shadow: 0 0 0 2px rgba(85, 226, 255, 0.72), 0 0 10px rgba(85, 226, 255, 0.45);
+}
+
+/* 最新出牌脉动提示点 */
+.mj-last-discard .mj-body {
+  border-color: #ff6e52;
+  box-shadow: 0 0 0 2px rgba(255, 110, 82, 0.78);
+}
+
+.mj-last-dot {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff472d;
+  animation: pulseDot 1s infinite alternate;
+}
+
+@keyframes pulseDot {
+  from { opacity: 0.45; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1.2); }
+}

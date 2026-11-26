@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e4a3d"/>
+      <stop offset="100%" stop-color="#0b1f18"/>
+    </linearGradient>
+    <linearGradient id="tileFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffdf6"/>
+      <stop offset="100%" stop-color="#efe3c8"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f6df9e"/>
+      <stop offset="100%" stop-color="#b98a3b"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="40" fill="url(#bg)"/>
+  <rect x="10" y="10" width="172" height="172" rx="32" fill="none" stroke="url(#gold)" stroke-width="3" opacity="0.65"/>
+  <!-- 3D Mahjong Tile -->
+  <rect x="44" y="34" width="104" height="132" rx="16" fill="#2d7a5e"/>
+  <rect x="44" y="26" width="104" height="128" rx="16" fill="url(#tileFace)" stroke="#d2c09a" stroke-width="2"/>
+  <rect x="52" y="34" width="88" height="112" rx="10" fill="none" stroke="#e4d5b3" stroke-width="1.5"/>
+  <!-- 红中 -->
+  <text x="96" y="112" text-anchor="middle" font-size="68" font-weight="900" fill="#c72d24" font-family="serif">中</text>
+  <!-- 百搭角标 -->
+  <path d="M116 26 H132 A16 16 0 0 1 148 42 V58 Z" fill="url(#gold)"/>
+  <text x="135" y="45" text-anchor="middle" font-size="14" font-weight="900" fill="#3a2305" font-family="sans-serif">搭</text>
+</svg>

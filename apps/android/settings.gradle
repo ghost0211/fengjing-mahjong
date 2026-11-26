@@ -1,0 +1,2 @@
+rootProject.name = "FengjingMahjong"
+include ':app'

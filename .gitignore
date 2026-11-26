@@ -1,0 +1,27 @@
+# Dependencies & Build Artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# Runtime Data & Databases
+apps/server/data/
+*.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Android Build & Local SDK Cache
+apps/android/build/
+apps/android/dist/
+apps/android/.sdk-cache/
+apps/android/app/src/main/assets/www/
+apps/android/.gradle/
+apps/android/local.properties
+
+# OS / Editor / Local Agent
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.agent/
