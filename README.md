@@ -1,8 +1,28 @@
-# 枫泾麻将（百搭 · 离线与局域网联机）
+<div align="center">
+  <img src="apps/client/public/icon.png" alt="枫泾麻将图标" width="108" />
+  <h1>枫泾麻将（百搭 · 离线与局域网联机）</h1>
+  <p>
+    <strong>纯离线单机 · Android 手机一键作房主 · Windows 桌面房服 · 3D 实景牌桌 · 五维性格规则 AI</strong>
+  </p>
+</div>
 
 **枫泾麻将** 是一套支持 **纯离线单机、Android 手机一键当房主、Windows 桌面一键当房主、以及可选云端部署** 的百搭麻将全栈应用（已完全移除旧版大模型外部 API 依赖，改用毫秒级纯本地规则引擎机器人）。
 
 详细规则见 [docs/rules.md](docs/rules.md)，系统架构见 [docs/architecture.md](docs/architecture.md)。
+
+---
+
+## 界面预览
+
+### 3D 立体实景牌桌（17 堆真实 136 张牌墙 · 掷骰开门 · 原地翻百搭）
+
+![3D 立体实景牌桌](docs/images/table-3d.jpg)
+
+| 枫泾古镇夜景大厅 | 外观材质与 6 套声线切换 |
+| :---: | :---: |
+| ![枫泾古镇大厅](docs/images/lobby.jpg) | ![外观材质与语音设置](docs/images/appearance.jpg) |
+| **2.5D 清晰平面（玄墨鎏金 × 朱漆雅堂）** | **机器人五维随机性格详情卡** |
+| ![2.5D 玄墨鎏金牌桌](docs/images/table-obsidian-2d.jpg) | ![机器人五维性格参数](docs/images/bot-personality.jpg) |
 
 ---
 
