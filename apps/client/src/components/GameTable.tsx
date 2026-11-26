@@ -571,15 +571,17 @@ export const GameTable: React.FC<GameTableProps> = ({
           >
             {me.autoBot ? '取消托管' : '🤖 托管'}
           </button>
-          <button
-            className={`btn btn-xs ${view.debugOpenHands ? 'btn-jade' : 'btn-ghost'}`}
-            title="切换明牌视角"
-            onClick={() =>
-              onSend({ type: 'TOGGLE_DEBUG_OPEN_HANDS', enabled: !view.debugOpenHands })
-            }
-          >
-            👁
-          </button>
+          {view.seats.filter((s) => !s.isBot).length <= 1 && (
+            <button
+              className={`btn btn-xs ${view.debugOpenHands ? 'btn-jade' : 'btn-ghost'}`}
+              title="切换明牌视角（仅单机练习可用）"
+              onClick={() =>
+                onSend({ type: 'TOGGLE_DEBUG_OPEN_HANDS', enabled: !view.debugOpenHands })
+              }
+            >
+              👁
+            </button>
+          )}
           <button
             className="btn btn-xs btn-ghost"
             onClick={() =>

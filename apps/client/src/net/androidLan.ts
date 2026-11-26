@@ -43,10 +43,25 @@ interface NativeLanBridge {
   vibrate?: (ms: number) => void;
 }
 
+interface TauriGlobal {
+  core?: {
+    invoke?: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+  };
+}
+
 function getBridge(): NativeLanBridge | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { FengjingAndroid?: NativeLanBridge };
   return w.FengjingAndroid ?? null;
+}
+
+function getTauriInvoke(): (<T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>) | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    __TAURI__?: TauriGlobal;
+    __TAURI_INTERNALS__?: { invoke?: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T> };
+  };
+  return w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke ?? null;
 }
 
 export function isAndroidApkEnv(): boolean {
@@ -57,7 +72,16 @@ export function isAndroidApkEnv(): boolean {
   }
 }
 
+export function isTauriDesktopEnv(): boolean {
+  try {
+    return getTauriInvoke() !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function isNativeLanHostSupported(): boolean {
+  if (isTauriDesktopEnv()) return true;
   const b = getBridge();
   if (!b) return false;
   try {
@@ -82,7 +106,47 @@ export function triggerHaptic(ms = 18): void {
   }
 }
 
-export function startNativeLanHost(preferredPort: number, hostName: string): LanHostStartResult {
+export async function startNativeLanHost(
+  preferredPort: number,
+  hostName: string,
+): Promise<LanHostStartResult> {
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    try {
+      const parsed = await invoke<Partial<LanHostStartResult>>('start_lan_host', {
+        preferredPort,
+        hostName: hostName || '枫泾房主',
+      });
+      if (!parsed?.ok || !parsed.port || !parsed.hostToken) {
+        return {
+          ok: false,
+          port: 0,
+          hostToken: '',
+          ips: [],
+          primaryIp: '',
+          error: parsed?.error || '启动桌面局域网房主服务失败',
+        };
+      }
+      const ips = Array.isArray(parsed.ips) ? parsed.ips : [];
+      return {
+        ok: true,
+        port: parsed.port,
+        hostToken: parsed.hostToken,
+        ips,
+        primaryIp: parsed.primaryIp || ips[0] || '',
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        port: 0,
+        hostToken: '',
+        ips: [],
+        primaryIp: '',
+        error: err instanceof Error ? err.message : '启动桌面局域网服务异常',
+      };
+    }
+  }
+
   const b = getBridge();
   if (!b?.startLanHost) {
     return {
@@ -91,7 +155,7 @@ export function startNativeLanHost(preferredPort: number, hostName: string): Lan
       hostToken: '',
       ips: [],
       primaryIp: '',
-      error: '当前环境不支持手机内置房主（请在安卓 APK 中使用，或在电脑运行桌面房主服务）',
+      error: '当前环境不支持本机内置房主（请在 Windows 桌面端或安卓 APK 中使用）',
     };
   }
   try {
@@ -129,6 +193,11 @@ export function startNativeLanHost(preferredPort: number, hostName: string): Lan
 
 export function stopNativeLanHost(): void {
   try {
+    const invoke = getTauriInvoke();
+    if (invoke) {
+      void invoke('stop_lan_host').catch(() => {});
+      return;
+    }
     getBridge()?.stopLanHost?.();
   } catch {
     // ignore
@@ -137,6 +206,11 @@ export function stopNativeLanHost(): void {
 
 export function startNativeLanDiscovery(): boolean {
   try {
+    const invoke = getTauriInvoke();
+    if (invoke) {
+      void invoke('start_lan_discovery').catch(() => {});
+      return true;
+    }
     return Boolean(getBridge()?.startLanDiscovery?.());
   } catch {
     return false;
@@ -145,13 +219,27 @@ export function startNativeLanDiscovery(): boolean {
 
 export function stopNativeLanDiscovery(): void {
   try {
+    const invoke = getTauriInvoke();
+    if (invoke) {
+      void invoke('stop_lan_discovery').catch(() => {});
+      return;
+    }
     getBridge()?.stopLanDiscovery?.();
   } catch {
     // ignore
   }
 }
 
-export function pollDiscoveredLanHosts(): DiscoveredLanHost[] {
+export async function pollDiscoveredLanHosts(): Promise<DiscoveredLanHost[]> {
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    try {
+      const list = await invoke<DiscoveredLanHost[]>('get_discovered_lan_hosts');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
   const b = getBridge();
   if (!b?.getDiscoveredLanHostsJson) return [];
   try {

@@ -74,4 +74,42 @@ describe('LocalHostController & MahjongRoom 全流程测试', () => {
 
     host.dispose();
   });
+
+  it('多人联机防作弊：牌桌 >= 2 位真人时严禁任何人（含房主）开启明牌透视', () => {
+    const host = new LocalHostController({
+      botDelayMs: 0,
+      discardTimeoutMs: 0,
+      askingTimeoutMs: 0,
+    });
+    const p0 = createMockSocket();
+    const p1 = createMockSocket();
+    host.connectPeer('p0', p0.socket);
+    host.connectPeer('p1', p1.socket);
+    host.handleMessage('p0', {
+      type: 'CREATE_ROOM',
+      playerName: '房主甲',
+      fillBots: false,
+      autoStart: false,
+    });
+    const joined0 = p0.messages.find((m) => m.type === 'ROOM_JOINED');
+    assert.ok(joined0 && joined0.type === 'ROOM_JOINED');
+
+    host.handleMessage('p1', {
+      type: 'JOIN_ROOM',
+      roomId: joined0.roomId,
+      playerName: '亲友乙',
+    });
+    host.handleMessage('p1', { type: 'SET_READY', ready: true });
+    host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 2, isBot: true });
+    host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 3, isBot: true });
+    host.handleMessage('p0', { type: 'START_GAME' });
+
+    // 房主尝试开启明牌透视必须被服务端拒绝
+    host.handleMessage('p0', { type: 'TOGGLE_DEBUG_OPEN_HANDS', enabled: true });
+    const errMsg = [...p0.messages].reverse().find((m) => m.type === 'ACTION_ERROR');
+    assert.ok(errMsg && errMsg.type === 'ACTION_ERROR');
+    assert.equal(errMsg.code, 'DEBUG_FORBIDDEN_MULTIPLAYER');
+
+    host.dispose();
+  });
 });

@@ -555,6 +555,11 @@ export class MahjongRoom {
   }
 
   toggleDebugOpenHands(actorSeat: Seat, enabled: boolean): void {
+    // 联机防作弊：只要牌桌上有 >= 2 位真人玩家，严禁任何人（包括房主）开启明牌透视！
+    const humanCount = this.seats.filter((s) => !s.isBot && s.playerId !== null).length;
+    if (humanCount >= 2) {
+      throw new RuleError('DEBUG_FORBIDDEN_MULTIPLAYER', '多人联机对局严禁开启明牌透视');
+    }
     if (!this.debugMode && actorSeat !== this.hostSeat) {
       throw new RuleError('DEBUG_NOT_ENABLED', '当前房间未开启调试视角');
     }

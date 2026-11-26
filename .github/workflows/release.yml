@@ -1,0 +1,133 @@
+name: Build & Release (Windows Tauri 2 + Android APK)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows Tauri 2 Installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run full unit tests
+        run: npm test
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust build cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Build frontend & shared packages
+        run: npm run build
+
+      - name: Build Tauri 2 Windows NSIS installer (Release / DevTools disabled)
+        working-directory: apps/desktop
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
+
+      - name: Collect Windows release deliverables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $nsis = Get-ChildItem -Path "apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $nsis) {
+            throw "NSIS installer not found!"
+          }
+          Copy-Item $nsis.FullName "release-assets/fengjing-mahjong-windows-x64-setup.exe"
+          $exe = "apps/desktop/src-tauri/target/release/fengjing-mahjong.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Standalone executable not found!"
+          }
+          Compress-Archive -Path $exe -DestinationPath "release-assets/fengjing-mahjong-windows-x64-portable.zip" -Force
+          Get-ChildItem release-assets | Format-Table Name, Length
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-desktop
+          path: release-assets/*
+
+  build-android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build & sign Android APK
+        shell: bash
+        run: |
+          BT_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
+          echo "Using Android build-tools: ${BT_DIR}"
+          export PATH="${BT_DIR}:${PATH}"
+          if [ -f "${ANDROID_HOME}/platforms/android-35/android.jar" ]; then
+            export ANDROID_JAR="${ANDROID_HOME}/platforms/android-35/android.jar"
+          fi
+          npm run build:apk
+          mkdir -p release-assets
+          cp apps/android/dist/fengjing-mahjong-debug.apk release-assets/fengjing-mahjong-android.apk
+          ls -lh release-assets/
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets/fengjing-mahjong-android.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-all
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lh dist-all/
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist-all/fengjing-mahjong-windows-x64-setup.exe
+            dist-all/fengjing-mahjong-windows-x64-portable.zip
+            dist-all/fengjing-mahjong-android.apk

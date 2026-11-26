@@ -38,10 +38,11 @@
    - **五维性格系统**：每位机器人随机分配固定 `250` 点属性池到大牌野心 / 碰杠激进 / 沉稳防守 / 清门执念 / 快攻效率，同桌自动形成 `狂赌大牌`、`暴躁碰杠`、`沉稳防守`、`闪电快胡`、`巧手做牌`、`鬼才变阵` 等迥异风格（点击牌桌机器人铭牌可随时查看五维属性）；
    - 补杠采用期望值决策：杠开收益 vs 依明牌推算的抢杠风险（相邻牌现世程度、对手听牌概率、副露花色），只在“收益高且几乎不可能被抢”时补杠；
    - 平均决策仅 `~0.5ms/步`，纯离线运行，内置牌桌“规则提示”与实时听牌浮条。
-3. **三合一运行模式（无需常开云服务器）**：
+3. **四合一运行模式（无需常开云服务器）**：
    - **纯离线单机**：内置 Web Worker 权威房服，断网秒开 4 人局；
-   - **Android 手机一键作房主**：APK 内置零依赖 HTTP/WS 服务端与 UDP 局域网广播发现，生成二维码，同 Wi-Fi / 热点下安卓、Windows、iPhone 浏览器扫码即可同桌；
-   - **Windows 一键作房主 / 云端部署**：双击 `scripts/start-windows.bat` 或运行 `npm run start:server` 即可启服，支持 UDP 局域网广播被安卓端自动发现。
+   - **Windows 独立桌面客户端（Tauri 2 + 防作弊加固）**：免装 Node.js，安装包仅约 `6~10 MB`，Release 版原生禁用 WebView2 DevTools、右键检查与 `F12` 调试热键，同时内置 Rust 版局域网 HTTP/WS 房主服务与 UDP 雷达自动发现（与安卓端双向互通），支持一键发版构建（GitHub Actions）；
+   - **Android 手机一键作房主**：APK 内置零依赖 HTTP/WS 服务端与 UDP 局域网广播发现，生成二维码，同 Wi-Fi / 热点下安卓、Windows、iPhone 扫码即可同桌；
+   - **可选独立 Node 房服 / 云端部署**：双击 `scripts/start-windows.bat` 或运行 `npm run start:server` 即可启服，支持 UDP 局域网广播被自动发现。
 4. **3D 真实立体牌桌 + 2.5D 双模式 UI 与全套原创视听体验**：
    - 内置 **Three.js WebGL 真实 3D 立体牌桌**：136 张实体牌墙（四家各 17 堆 × 2 层严格 1:1 对应余牌）、庄家真实掷双骰子开门与 4-4-4-1 起手摸牌动画、牌墙原地 180° 翻百搭及摸至百搭位自动飞移末张右侧动效、抛牌弧线动画与点击/上滑出牌；
    - 支持 **3D / 2.5D 一键切换**、**3 套独立麻将牌材质**（象牙翠玉 / 玄墨鎏金 / 龙泉青瓷）与 **3 套桌布主题**（古镇翠玉 / 朱漆雅堂 / 青花夜月）自由混搭；
@@ -74,3 +75,15 @@ Windows 用户也可直接双击 `scripts/start-windows.bat` 一键启动本地�
 npm run build:apk
 ```
 构建产物位于：`apps/android/dist/fengjing-mahjong-debug.apk`
+
+### 5. 构建 Windows Tauri 2 桌面安装包（支持本地与 GitHub Actions 自动发版）
+- **自动发版（推荐）**：推送 `v*` 标签（如 `git tag v2.1.0 && git push origin v2.1.0`）或在 GitHub Actions 页面手动触发 `Build & Release`，即可自动构建并发布：
+  - `fengjing-mahjong-windows-x64-setup.exe`（Windows NSIS 安装包，Release 原生禁 DevTools 防作弊）
+  - `fengjing-mahjong-windows-x64-portable.zip`（Windows 免安装绿色单文件版）
+  - `fengjing-mahjong-android.apk`（Android 签名安装包）
+- **Windows 本地构建**（需已安装 Rust 与 Node.js 22+）：
+```bash
+npm install
+cd apps/desktop
+npx @tauri-apps/cli@2 build --bundles nsis
+```

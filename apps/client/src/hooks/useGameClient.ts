@@ -14,6 +14,7 @@ import {
   buildLanHostBridgeWsUrl,
   buildLanJoinUrl,
   isNativeLanHostSupported,
+  isTauriDesktopEnv,
   pollDiscoveredLanHosts,
   startNativeLanDiscovery,
   startNativeLanHost,
@@ -365,15 +366,15 @@ export function useGameClient() {
     [mountTransport],
   );
 
-  // 2. 启动本机局域网房主（安卓 APK 内置 Java HTTP/WS + UDP 发现；浏览器环境若本身来自局域网 Node 房服则直接建房）
-  const startLanHostRoom = useCallback(() => {
+  // 2. 启动本机局域网房主（Windows Tauri 桌面端内置 Rust HTTP/WS + UDP；安卓 APK 内置 Java HTTP/WS + UDP）
+  const startLanHostRoom = useCallback(async () => {
     audioEngine.unlock();
     const s = settingsRef.current;
 
     if (isNativeLanHostSupported()) {
-      const started = startNativeLanHost(3002, s.playerName);
+      const started = await startNativeLanHost(3002, s.playerName);
       if (!started.ok) {
-        showToast(started.error || '无法启动手机局域网房主');
+        showToast(started.error || '无法启动本机局域网房主');
         return;
       }
       const bridgeUrl = buildLanHostBridgeWsUrl(started.port, started.hostToken);
@@ -410,7 +411,7 @@ export function useGameClient() {
       return;
     }
 
-    // 非 APK 环境（Windows 浏览器 / PWA）：直接连到当前页面或配置的 Node 房服并创建联机房
+    // 非原生桌面/APK 环境（浏览器 / PWA）：直接连到当前页面或配置的 Node 房服并创建联机房
     const targetUrl = s.serverUrl.trim() || (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3002');
     const wsUrl = httpBaseToWsUrl(targetUrl);
     const transport = new WsGameTransport(wsUrl);
@@ -480,9 +481,13 @@ export function useGameClient() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
-    const isVirtualApkHost = window.location.hostname.endsWith('.local');
+    const isVirtualNativeHost =
+      isTauriDesktopEnv() ||
+      window.location.hostname.endsWith('.local') ||
+      window.location.hostname.endsWith('.localhost') ||
+      window.location.hostname === 'tauri.localhost';
 
-    if (isHttp && !isVirtualApkHost) {
+    if (isHttp && !isVirtualNativeHost) {
       fetch('/api/health')
         .then((r) => (r.ok ? r.json() : null))
         .then((data: { ok?: boolean; port?: number; ips?: string[] } | null) => {
@@ -500,14 +505,20 @@ export function useGameClient() {
     }
   }, [joinRemoteRoom]);
 
-  // 安卓 APK 下开启 UDP 局域网自动发现（在大厅展示附近可加入的安卓/Windows 房主）
+  // 安卓 APK 与 Windows Tauri 桌面端自动开启 UDP 局域网发现（在大厅展示附近可加入的安卓/Windows 房主）
   useEffect(() => {
     if (!isNativeLanHostSupported()) return;
+    let alive = true;
     startNativeLanDiscovery();
-    const timer = setInterval(() => {
-      setDiscoveredHosts(pollDiscoveredLanHosts());
-    }, 1500);
+    const refresh = () => {
+      void pollDiscoveredLanHosts().then((list) => {
+        if (alive) setDiscoveredHosts(list);
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, 1500);
     return () => {
+      alive = false;
       clearInterval(timer);
       stopNativeLanDiscovery();
     };

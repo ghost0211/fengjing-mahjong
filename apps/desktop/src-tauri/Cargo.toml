@@ -1,0 +1,36 @@
+[package]
+name = "fengjing-mahjong-desktop"
+version = "2.0.0"
+description = "枫泾麻将 Windows 桌面端（Tauri 2 + 内置局域网房主 + 防作弊加固）"
+authors = ["ghost0211"]
+edition = "2021"
+
+[lib]
+name = "fengjing_mahjong_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "fengjing-mahjong"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Release 构建刻意不启用 devtools feature，WebView2 原生彻底关闭 F12 / 检查元素
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+axum = { version = "0.8", features = ["ws"] }
+futures-util = "0.3"
+if-addrs = "0.13"
+socket2 = "0.5"
+rand = "0.8"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
