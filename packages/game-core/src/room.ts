@@ -112,8 +112,8 @@ export class MahjongRoom {
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private turnDeadlineAt: number | null = null;
   private voteTimer: ReturnType<typeof setTimeout> | null = null;
-  /** 开局掷骰子+发牌+翻百搭仪式等待标记，避免庄家机器人抢跑出牌 */
-  private openingGracePending = false;
+  /** 开局掷骰子+发牌+翻百搭仪式结束时间戳（ms），避免庄家机器人抢跑出牌；人类庄家出牌后立即清零绝不误卡下家 */
+  private openingGraceUntil = 0;
 
   private readonly botDelayMs: number;
   private readonly botDelayJitterMs: number;
@@ -637,7 +637,7 @@ export class MahjongRoom {
     for (const s of this.seats) {
       this.engine.players[s.seat].autoBot = s.autoBot;
     }
-    this.openingGracePending = this.botDelayMs >= 100;
+    this.openingGraceUntil = this.botDelayMs >= 100 ? Date.now() + 4850 : 0;
 
     this.broadcastRoomState();
     this.afterStateAdvanced();
@@ -649,6 +649,8 @@ export class MahjongRoom {
       throw new RuleError('GAME_NOT_ACTIVE', '对局尚未开始');
     }
     applyGameAction(this.engine, actorSeat, action);
+    // 人类玩家已提交本局首个有效操作，说明客户端开局发牌仪式已结束，立刻解除开局缓冲避免误卡下家机器人
+    this.openingGraceUntil = 0;
     this.afterStateAdvanced();
   }
 
@@ -875,8 +877,11 @@ export class MahjongRoom {
         this.botDelayJitterMs > 0
           ? Math.floor(Math.random() * (this.botDelayJitterMs + 1))
           : 0;
-      const openingGrace = this.openingGracePending ? 4950 : 0;
-      this.openingGracePending = false;
+      const openingGrace =
+        this.openingGraceUntil > 0 ? Math.max(0, this.openingGraceUntil - Date.now()) : 0;
+      if (openingGrace === 0) {
+        this.openingGraceUntil = 0;
+      }
       this.botTimer = setTimeout(runStep, base + jitter + openingGrace);
     }
   }
@@ -979,6 +984,7 @@ export class MahjongRoom {
     this.clearBotTimer();
     this.clearTurnTimer();
     this.clearVoteTimer();
+    this.openingGraceUntil = 0;
   }
 
   dispose(): void {

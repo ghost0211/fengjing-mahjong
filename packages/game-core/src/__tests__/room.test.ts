@@ -112,4 +112,62 @@ describe('LocalHostController & MahjongRoom 全流程测试', () => {
 
     host.dispose();
   });
+
+  it('人类坐庄开局打出首张牌后，下家机器人正常节奏接续，不会误触发 4.85s 开局缓冲卡顿', async () => {
+    const host = new LocalHostController({
+      botDelayMs: 120,
+      botDelayJitterMs: 0,
+      discardTimeoutMs: 0,
+      askingTimeoutMs: 0,
+    });
+    const p0 = createMockSocket();
+    host.connectPeer('local', p0.socket);
+    host.handleMessage('local', {
+      type: 'CREATE_ROOM',
+      playerName: '人类庄家',
+      fillBots: true,
+      autoStart: true,
+    });
+
+    const initialGame = [...p0.messages].reverse().find((m) => m.type === 'GAME_STATE');
+    assert.ok(initialGame && initialGame.type === 'GAME_STATE');
+    assert.equal(initialGame.view.banker, 0);
+    const firstTile = initialGame.view.seats[0].hand![initialGame.view.seats[0].hand!.length - 1];
+
+    const countBefore = p0.messages.length;
+    const t0 = Date.now();
+    host.handleMessage('local', {
+      type: 'GAME_ACTION',
+      action: { type: 'DISCARD', tile: firstTile },
+    });
+
+    // 等待下家机器人完成首次动作（预期 ~450ms，若误触发开局 4850ms 缓冲则会超时失败）
+    let botActedAt: number | null = null;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 40));
+      const newer = p0.messages.slice(countBefore).filter((m) => m.type === 'GAME_STATE');
+      const botMoved = newer.some((m) => {
+        if (m.type !== 'GAME_STATE') return false;
+        const events = m.view.recentEvents ?? (m.view.lastEvent ? [m.view.lastEvent] : []);
+        return events.some(
+          (ev) =>
+            ev.seat !== 0 &&
+            (ev.kind === 'discard' ||
+              ev.kind === 'pong' ||
+              ev.kind === 'ming_kong' ||
+              ev.kind === 'an_kong' ||
+              ev.kind === 'bu_kong' ||
+              ev.kind === 'win'),
+        );
+      });
+      if (botMoved) {
+        botActedAt = Date.now() - t0;
+        break;
+      }
+    }
+
+    host.dispose();
+    assert.ok(botActedAt !== null, '下家机器人应在 1.6s 内响应人类庄家首张出牌，而非卡死等待开局缓冲');
+    assert.ok(botActedAt! < 1200, `下家机器人响应过慢 (${botActedAt}ms)，疑似误吃开局缓冲`);
+  });
 });

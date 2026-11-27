@@ -12,8 +12,10 @@ import {
   canWinRobKong,
   computeStandardShanten,
   createRoundState,
+  decideBotAction,
   getAnKongTiles,
   getBuKongTiles,
+  getLocalPlayHint,
   getPlayerView,
   getWaitingTiles,
   getWallRemaining,
@@ -378,5 +380,115 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
     assert.ok(st.openingDice.dice[0] >= 1 && st.openingDice.dice[0] <= 6);
     assert.ok(st.openingDice.dice[1] >= 1 && st.openingDice.dice[1] <= 6);
     assert.equal(st.openingDice.baidaWallSeat, ((st.openingDice.openWallSeat + 3) % 4) as Seat);
+  });
+
+  it('严禁碰牌后不打牌直接胡牌：即使碰后手牌满足 canWin，引擎必须拒绝 WIN 且机器人/提示只能选出牌', () => {
+    const st = createRoundState(makeSeats(), { banker: 0, seed: 515 });
+    st.baida = Red;
+    st.phase = 'PLAYING';
+    st.turn = 0;
+    // 座 0 手牌有 Man5 将被打出；座 1 手持 2 张 Man5 + 百搭 + 已听牌型（碰 Man5 后 11 张手牌本身即满足 canWin！）
+    st.players[0].hand = [Man5, Man1, Man2, Man3, Pin1, Pin2, Pin3, Sou1, Sou2, Sou3, East, South, West, North];
+    st.players[0].lastDrawnTile = Man5;
+    st.players[1].hand = [Red, Man5, Man5, Man6, Man7, Pin4, Pin5, Pin6, Sou7, Sou8, Sou9, East, East];
+    st.players[1].melds = [];
+    st.players[2].hand = [Man1, Man2, Man3, Pin1, Pin2, Pin3, Sou1, Sou2, Sou3, South, West, North, Green];
+    st.players[3].hand = [Man1, Man2, Man3, Pin1, Pin2, Pin3, Sou1, Sou2, Sou3, South, West, North, White];
+
+    // 座 0 打出 Man5 -> 进入 ASKING，座 1 可碰
+    applyGameAction(st, 0, { type: 'DISCARD', tile: Man5 });
+    assert.equal(st.phase, 'ASKING');
+    assert.ok(st.pendingAsking?.entries.get(1)?.actions.includes('pong'));
+
+    // 座 1 执行碰 Man5
+    applyGameAction(st, 1, { type: 'PONG' });
+    assert.equal(st.phase, 'PLAYING');
+    assert.equal(st.turn, 1);
+    assert.equal(st.players[1].lastDrawnTile, null);
+    // 验证确实是“碰后手牌形状恰好满足 canWin”的高危边界态
+    assert.equal(canWin(st.players[1].hand, st.players[1].melds, st.baida), true);
+    // 但权威 selfPrompt 绝不允许胡牌
+    assert.notEqual(st.selfPrompt?.canWin, true);
+
+    // 1. 引擎必须严厉拒绝 WIN（防点炮伪自摸漏洞）
+    assert.throws(
+      () => applyGameAction(st, 1, { type: 'WIN' }),
+      (err: unknown) => err instanceof RuleError && err.code === 'CANNOT_WIN_AFTER_PONG',
+    );
+
+    // 2. 机器人决策与本地规则提示也必须选择出牌（DISCARD），绝不能返回 WIN
+    const view1 = getPlayerView(st, 1, {
+      roomId: '100001',
+      botLevel: 'master',
+      remainingMs: null,
+      voteDissolve: null,
+      debugOpenHands: false,
+    });
+    const botAct = decideBotAction(view1, 'master');
+    assert.equal(botAct?.type, 'DISCARD');
+    const hint = getLocalPlayHint(view1);
+    assert.equal(hint?.action.type, 'DISCARD');
+  });
+
+  it('碰牌后允许接暗杠或补杠（非刚碰的牌），补摸成牌后可正常杠上开花胡牌', () => {
+    // 场景 A：座 1 碰 Man5 后，手里还有 4 张 Pin2 -> 允许接暗杠 Pin2 -> 补牌成胡（杠上开花）
+    const stA = createRoundState(makeSeats(), { banker: 0, seed: 616 });
+    stA.baida = Red;
+    stA.phase = 'PLAYING';
+    stA.turn = 0;
+    stA.players[0].hand = [Man5, Man1, Man2, Man3, Pin1, Pin3, Pin4, Sou1, Sou2, Sou3, East, South, West, North];
+    stA.players[0].lastDrawnTile = Man5;
+    // 座 1 手牌 13 张：Man5*2 + Pin2*4 + Sou7,Sou8,Sou9 + East*3 + South -> 碰 Man5 后剩 11 张，暗杠 Pin2 后剩 7 张，摸 South 杠开！
+    stA.players[1].hand = [Man5, Man5, Pin2, Pin2, Pin2, Pin2, Sou7, Sou8, Sou9, East, East, East, South];
+    stA.players[1].melds = [];
+    stA.players[2].hand = [Man1, Man2, Man3, Pin1, Pin3, Pin4, Sou1, Sou2, Sou3, West, West, North, Green];
+    stA.players[3].hand = [Man1, Man2, Man3, Pin1, Pin3, Pin4, Sou1, Sou2, Sou3, West, North, Green, White];
+    stA.wall[stA.wallIndex] = South;
+
+    applyGameAction(stA, 0, { type: 'DISCARD', tile: Man5 });
+    applyGameAction(stA, 1, { type: 'PONG' });
+    assert.equal(stA.selfPrompt?.canWin, false);
+    assert.deepEqual(stA.selfPrompt?.kongOptions, [{ tile: Pin2, kind: 'an_kong' }]);
+
+    applyGameAction(stA, 1, { type: 'AN_KONG', tile: Pin2 });
+    assert.equal(stA.phase, 'PLAYING');
+    assert.equal(stA.turn, 1);
+    assert.equal(stA.players[1].lastDrawnTile, South);
+    assert.equal(stA.selfPrompt?.canWin, true);
+
+    applyGameAction(stA, 1, { type: 'WIN' });
+    assert.equal(stA.phase, 'FINISHED');
+    assert.equal(stA.settlement?.winnerSeat, 1);
+    assert.ok(stA.settlement?.fanItems.some((f) => f.key === 'KongBloom'));
+
+    // 场景 B：座 1 已有 Pin8 碰副露，碰 Man5 后手里还握有第 4 张 Pin8 -> 允许接补杠 Pin8 -> 补牌成胡（杠上开花）
+    const stB = createRoundState(makeSeats(), { banker: 0, seed: 617 });
+    stB.baida = Red;
+    stB.phase = 'PLAYING';
+    stB.turn = 0;
+    stB.players[0].hand = [Man5, Man1, Man2, Man3, Pin1, Pin3, Pin4, Sou1, Sou2, Sou3, East, South, West, North];
+    stB.players[0].lastDrawnTile = Man5;
+    stB.players[1].melds = [{ type: 'pong', tile: Pin8, fromSeat: 2 }];
+    // 座 1 手牌 10 张 + 1 副露 = 13 张：碰 Man5 后剩 8 张，补杠 Pin8 剩 7 张，补摸 South 成对胡牌！
+    stB.players[1].hand = [Man5, Man5, Pin8, Sou7, Sou8, Sou9, East, East, East, South];
+    stB.players[2].hand = [Man1, Man2, Man3, Pin1, Pin3, Pin4, Sou1, Sou2, Sou3, West, West, North, Green];
+    stB.players[3].hand = [Man1, Man2, Man3, Pin1, Pin3, Pin4, Sou1, Sou2, Sou3, West, North, Green, White];
+    stB.wall[stB.wallIndex] = South;
+
+    applyGameAction(stB, 0, { type: 'DISCARD', tile: Man5 });
+    applyGameAction(stB, 1, { type: 'PONG' });
+    assert.equal(stB.selfPrompt?.canWin, false);
+    assert.deepEqual(stB.selfPrompt?.kongOptions, [{ tile: Pin8, kind: 'bu_kong' }]);
+
+    applyGameAction(stB, 1, { type: 'BU_KONG', tile: Pin8 });
+    assert.equal(stB.phase, 'PLAYING');
+    assert.equal(stB.turn, 1);
+    assert.equal(stB.players[1].lastDrawnTile, South);
+    assert.equal(stB.selfPrompt?.canWin, true);
+
+    applyGameAction(stB, 1, { type: 'WIN' });
+    assert.equal(stB.phase, 'FINISHED');
+    assert.equal(stB.settlement?.winnerSeat, 1);
+    assert.ok(stB.settlement?.fanItems.some((f) => f.key === 'KongBloom'));
   });
 });

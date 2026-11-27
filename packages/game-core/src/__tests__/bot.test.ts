@@ -54,8 +54,8 @@ describe('规则型离线麻将机器人测试', () => {
       assert.notEqual(act.tile, Red);
     }
 
-    // 大吊车场景（4 副露 + 2 张百搭，且故意不自摸时若需弃牌，则只能打百搭）
-    // 实际上 4 副露 + 2 张百搭可直接自摸胡！先验证会直接选 WIN
+    // 大吊车场景（4 副露 + 2 张百搭）：
+    // (a) 刚碰出第 4 副露尚未摸牌时，禁止胡牌，必须打出 1 张百搭保持单百搭大吊车听牌
     st.players[0].melds = [
       { type: 'pong', tile: Man1, fromSeat: 1 },
       { type: 'pong', tile: Pin2, fromSeat: 2 },
@@ -63,6 +63,18 @@ describe('规则型离线麻将机器人测试', () => {
       { type: 'pong', tile: East, fromSeat: 1 },
     ];
     st.players[0].hand = [Red, Red];
+    st.players[0].lastDrawnTile = null;
+    st.justPongedTile = East;
+    st.selfPrompt = null;
+    const viewAfterPong = getPlayerView(st, 0, {
+      roomId: '000001', botLevel: 'master', remainingMs: null, voteDissolve: null, debugOpenHands: false,
+    });
+    assert.deepEqual(decideBotAction(viewAfterPong, 'master'), { type: 'DISCARD', tile: Red });
+
+    // (b) 正常摸到第 2 张百搭时，可直接自摸大吊车胡牌
+    st.players[0].lastDrawnTile = Red;
+    st.justPongedTile = -1;
+    st.selfPrompt = { canWin: true, kongOptions: [] };
     const viewWin = getPlayerView(st, 0, {
       roomId: '000001', botLevel: 'master', remainingMs: null, voteDissolve: null, debugOpenHands: false,
     });
@@ -118,6 +130,14 @@ describe('规则型离线麻将机器人测试', () => {
         });
         const action = decideBotAction(view, 'master');
         assert.ok(action !== null);
+        if (st.phase === 'PLAYING' && action!.type === 'WIN') {
+          assert.notEqual(
+            st.players[actorSeat!].lastDrawnTile,
+            null,
+            'PLAYING 阶段严禁在未摸牌（如刚碰牌）时胡牌',
+          );
+          assert.equal(st.justPongedTile, -1, '刚碰完牌同回合绝不能直接胡牌');
+        }
         applyGameAction(st, actorSeat!, action!);
         totalActions++;
       }
@@ -194,6 +214,7 @@ describe('规则型离线麻将机器人测试', () => {
     const stTian = createRoundState(makeBotSeats(), { banker: 0, seed: 404 });
     stTian.baida = White;
     stTian.players[0].hand = [Man1, Man2, Man3, Man4, Man5, Man6, Pin1, Pin2, Pin3, Sou7, Sou8, Sou9, East, East];
+    stTian.players[0].lastDrawnTile = East;
     stTian.selfPrompt = { canWin: true, kongOptions: [] };
     const tianAct = decideBotAction(
       getPlayerView(stTian, 0, { roomId: '1', botLevel: 'master', remainingMs: null, voteDissolve: null, debugOpenHands: false }),
@@ -258,6 +279,7 @@ describe('规则型离线麻将机器人测试', () => {
     st.players[0].hand = [
       Man1, Man2, Man3, Man4, Man5, Man6, Man7, Man8, Man9, Man1, Man1, White, Pin2, Pin3,
     ];
+    st.players[0].lastDrawnTile = Pin3;
     st.players[0].melds = [];
     st.selfPrompt = { canWin: true, kongOptions: [] };
 

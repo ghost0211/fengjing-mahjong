@@ -264,7 +264,11 @@ function clearAllDiHu(state: EngineState): void {
 
 function computeSelfPrompt(state: EngineState, seat: Seat): SelfActionPrompt | null {
   const p = state.players[seat];
-  const winAllowed = canWin(p.hand, p.melds, state.baida);
+  // 只有本回合实际摸牌后才可自摸胡；刚碰完牌（未摸牌）严禁直接胡牌
+  const winAllowed =
+    state.justPongedTile === TILE_NONE &&
+    p.lastDrawnTile !== null &&
+    canWin(p.hand, p.melds, state.baida);
   const kongOptions = getSelfKongOptions(
     p.hand,
     p.melds,
@@ -573,10 +577,13 @@ export function applyGameAction(state: EngineState, seat: Seat, action: GameActi
       }
 
       case 'WIN': {
-        if (!canWin(p.hand, p.melds, state.baida)) {
+        if (state.justPongedTile !== TILE_NONE || p.lastDrawnTile === null) {
+          throw new RuleError('CANNOT_WIN_AFTER_PONG', '碰牌后必须打出一张牌，不能直接胡牌');
+        }
+        if (!state.selfPrompt?.canWin || !canWin(p.hand, p.melds, state.baida)) {
           throw new RuleError('CANNOT_WIN', '当前手牌未满足胡牌条件');
         }
-        const winTile = p.lastDrawnTile ?? p.hand[p.hand.length - 1];
+        const winTile = p.lastDrawnTile;
         finishAsWin(state, seat, {
           isZimo: true,
           isRobbingKong: false,

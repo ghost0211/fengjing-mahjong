@@ -32,7 +32,7 @@ const minNativeVersion = (process.env.MIN_NATIVE_VERSION || '2.2.0').trim().repl
 const repo = process.env.GITHUB_REPOSITORY || 'ghost0211/fengjing-mahjong';
 const notes = (
   process.env.RELEASE_NOTES ||
-  `枫泾麻将 ${tag} 更新：支持客户端一键热更新与版本检测、优化 3D 牌桌视听体验与机器人性格对局。`
+  `枫泾麻将 ${tag} 修复更新：\n• 修复碰牌后未出牌即可直接胡牌的严重规则漏洞（仍完整保留碰后接暗杠/补杠及杠上开花）；\n• 修复真人坐庄开局打出首张牌后下家机器人误卡 4.85 秒的节奏问题。`
 ).trim();
 
 mkdirSync(outDir, { recursive: true });

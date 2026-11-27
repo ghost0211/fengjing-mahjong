@@ -945,8 +945,11 @@ export function decideBotActionWithReason(
 
   // 2. PLAYING 阶段（轮到自己：自摸（狂赌高野心早盘可过水 1 分屁胡拼大牌）> 暗杠/补杠 > 最优出牌）
   if (view.phase === 'PLAYING' && view.turn === view.mySeat) {
-    if (view.selfPrompt?.canWin || canWin(me.hand, me.melds, view.baida)) {
-      const winTile = me.lastDrawnTile ?? me.hand[me.hand.length - 1];
+    // 严格遵守自摸资格：只有本回合摸牌后且权威引擎下发 selfPrompt.canWin === true 才可胡牌；
+    // 碰牌后 lastDrawnTile 为 null 且 selfPrompt.canWin 为 false，严禁直接胡牌，必须打出一张牌！
+    const canSelfWinNow = Boolean(view.selfPrompt?.canWin) && me.lastDrawnTile !== null;
+    if (canSelfWinNow && canWin(me.hand, me.melds, view.baida)) {
+      const winTile = me.lastDrawnTile!;
       const ownRecentKong = (view.recentEvents ?? []).some(
         (e) =>
           e.seat === view.mySeat &&
