@@ -11,6 +11,7 @@
     "build:client": "npm --workspace=@fengjing/client run build",
     "build": "tsc -b && npm --workspace=@fengjing/client run build",
     "build:apk": "npm run build && node apps/android/scripts/build-apk.mjs",
+    "build:ota": "npm run build && node scripts/build-hot-update.mjs",
     "clean": "rm -rf packages/*/dist packages/*/*.tsbuildinfo apps/*/dist apps/*/*.tsbuildinfo apps/android/build apps/android/dist",
     "dev:client": "npm --workspace=@fengjing/client run dev",
     "start:server": "npm run build && node apps/server/dist/index.js",

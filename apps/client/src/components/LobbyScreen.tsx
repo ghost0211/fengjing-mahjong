@@ -10,6 +10,7 @@ import {
   isNativeLanHostSupported,
   type DiscoveredLanHost,
 } from '../net/androidLan.js';
+import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
 import type { ServerLanInfo } from '../hooks/useGameClient.js';
 import type { TableSkin, UserSettings } from '../utils/storage.js';
 import { MahjongTile } from './MahjongTile.js';
@@ -28,6 +29,7 @@ interface LobbyScreenProps {
   onOpenRules: () => void;
   onOpenRecords: () => void;
   onOpenSettings: () => void;
+  updater: AppUpdaterState;
 }
 
 const BOT_LEVEL_LABELS: Array<{ id: BotLevel; name: string; desc: string }> = [
@@ -63,6 +65,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onOpenRules,
   onOpenRecords,
   onOpenSettings,
+  updater,
 }) => {
   const [joinModalOpen, setJoinModalOpen] = useState(false);
   const [roomCode, setRoomCode] = useState('');
@@ -159,6 +162,33 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </svg>
             <span>战绩</span>
             {stats.total > 0 && <em className="nav-count-dot">{stats.total}</em>}
+          </button>
+
+          <button
+            className="nav-glass-btn nav-update-btn"
+            onClick={() => {
+              if (updater.hasAvailableUpdate) {
+                updater.openModal();
+              } else {
+                void updater.checkNow({ silent: false });
+              }
+            }}
+            title={`当前版本 v${updater.versionInfo.bundleVersion}，点击检查热更新`}
+          >
+            <svg viewBox="0 0 24 24" className="ui-svg-icon" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8Zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3Z"
+              />
+            </svg>
+            <span>
+              {updater.checking
+                ? '检查中'
+                : updater.hasAvailableUpdate
+                  ? '有更新'
+                  : `v${updater.versionInfo.bundleVersion}`}
+            </span>
+            {updater.hasAvailableUpdate && <em className="nav-update-dot" aria-hidden="true" />}
           </button>
 
           <button className="nav-glass-btn" onClick={onOpenSettings}>

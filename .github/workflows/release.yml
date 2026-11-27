@@ -1,4 +1,4 @@
-name: Build & Release (Windows Tauri 2 + Android APK)
+name: Build & Release (Windows Tauri 2 + Android APK + OTA Hot Update)
 
 on:
   push:
@@ -66,8 +66,8 @@ jobs:
           name: windows-desktop
           path: release-assets/*
 
-  build-android:
-    name: Android APK
+  build-android-and-ota:
+    name: Android APK & Hot Update Bundle
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -88,8 +88,10 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Build & sign Android APK
+      - name: Build & sign Android APK + OTA Hot Update Bundle
         shell: bash
+        env:
+          OTA_OUT_DIR: release-assets
         run: |
           BT_DIR=$(ls -d "${ANDROID_HOME}/build-tools/"* | sort -V | tail -n 1)
           echo "Using Android build-tools: ${BT_DIR}"
@@ -100,17 +102,18 @@ jobs:
           npm run build:apk
           mkdir -p release-assets
           cp apps/android/dist/fengjing-mahjong-debug.apk release-assets/fengjing-mahjong-android.apk
+          node scripts/build-hot-update.mjs
           ls -lh release-assets/
 
-      - name: Upload Android artifact
+      - name: Upload Android & OTA artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: android-apk
-          path: release-assets/fengjing-mahjong-android.apk
+          name: android-and-ota
+          path: release-assets/*
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-windows, build-android]
+    needs: [build-windows, build-android-and-ota]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -130,10 +133,13 @@ jobs:
           generate_release_notes: true
           body: |
             ### 📥 安装包下载说明
-            - **Windows 电脑安装版（推荐）**：下载 `fengjing-mahjong-windows-x64-setup.exe` 双击安装（免装 Node.js，Release 版原生禁用 DevTools 防作弊，支持单机与一键局域网建房/自动发现）
+            - **Windows 电脑安装版（推荐）**：下载 `fengjing-mahjong-windows-x64-setup.exe` 双击安装（免装 Node.js，Release 版原生禁用 DevTools 防作弊，支持客户端一键热更新与局域网房主/自动发现）
             - **Windows 绿色免安装版**：下载 `fengjing-mahjong-windows-x64-portable.zip` 解压即玩
-            - **Android 手机 / 平板**：下载 `fengjing-mahjong-android.apk` 安装（与 Windows 客户端同 Wi-Fi 下双向局域网互通）
+            - **Android 手机 / 平板**：下载 `fengjing-mahjong-android.apk` 安装（与 Windows 客户端同 Wi-Fi 下双向局域网互通，支持应用内一键热更新）
+            - **客户端自动热更新清单**：`latest.json` 与 `hot-update-bundle.zip` 供已安装的 v2.2.0+ 客户端自动检测与免重装热更新使用
           files: |
             dist-all/fengjing-mahjong-windows-x64-setup.exe
             dist-all/fengjing-mahjong-windows-x64-portable.zip
             dist-all/fengjing-mahjong-android.apk
+            dist-all/hot-update-bundle.zip
+            dist-all/latest.json

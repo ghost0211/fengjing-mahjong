@@ -10,6 +10,8 @@ import {
   type PlayerView,
   type Seat,
 } from '@fengjing/protocol';
+import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
+import { formatBytes, pickPlatformDownloadUrl } from '../net/updater.js';
 import type { TableSkin, TileStyle, UserSettings } from '../utils/storage.js';
 import { audioEngine } from '../utils/audio.js';
 import { MahjongTile } from './MahjongTile.js';
@@ -266,6 +268,7 @@ export const RecordsModal: React.FC<RecordsModalProps> = ({ records, onClear, on
 
 interface SettingsModalProps {
   settings: UserSettings;
+  updater: AppUpdaterState;
   onUpdate: (patch: Partial<UserSettings>) => void;
   onClose: () => void;
 }
@@ -294,6 +297,7 @@ const BOT_LEVELS: Array<{ id: BotLevel; name: string }> = [
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
+  updater,
   onUpdate,
   onClose,
 }) => (
@@ -458,6 +462,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onChange={(e) => onUpdate({ serverUrl: e.target.value })}
           />
         </label>
+
+        <div className="field-label update-settings-box">
+          <div className="field-label-row">
+            <span>客户端版本与热更新</span>
+            <span className="update-ver-tag">
+              v{updater.versionInfo.bundleVersion}
+              {updater.versionInfo.hotActive ? ' · 热更生效' : ''}
+            </span>
+          </div>
+          <div className="update-settings-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${updater.hasAvailableUpdate ? 'btn-gold' : 'btn-outline'}`}
+              disabled={updater.checking}
+              onClick={() => {
+                if (updater.hasAvailableUpdate) {
+                  onClose();
+                  updater.openModal();
+                } else {
+                  void updater.checkNow({ silent: false });
+                }
+              }}
+            >
+              {updater.checking
+                ? '检查中…'
+                : updater.hasAvailableUpdate
+                  ? `发现新版 v${updater.result?.manifest?.version} · 点击更新`
+                  : '检查更新'}
+            </button>
+            {updater.versionInfo.hotActive && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={updater.rollbackHotUpdate}
+              >
+                恢复内置版 (v{updater.versionInfo.nativeVersion})
+              </button>
+            )}
+          </div>
+          <input
+            className="input-box"
+            placeholder="自定义更新清单 URL（选填，留空默认 GitHub Releases）"
+            value={settings.updateManifestUrl}
+            onChange={(e) => onUpdate({ updateManifestUrl: e.target.value })}
+          />
+        </div>
       </div>
       <div className="modal-foot">
         <button className="btn btn-gold" onClick={onClose}>完成</button>
@@ -465,3 +515,172 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   </div>
 );
+
+/* ===================== 5. 客户端热更新 / 版本升级弹窗 ===================== */
+
+interface UpdateModalProps {
+  updater: AppUpdaterState;
+}
+
+export const UpdateModal: React.FC<UpdateModalProps> = ({ updater }) => {
+  const { versionInfo, result, progress, checking } = updater;
+  const manifest = result?.manifest;
+  const isHot = result?.status === 'hot-available';
+  const isNative = result?.status === 'native-available';
+  const isBusy =
+    progress.state === 'downloading' ||
+    progress.state === 'verifying' ||
+    progress.state === 'extracting';
+  const isReady = progress.state === 'ready';
+
+  const platformDl = manifest ? pickPlatformDownloadUrl(versionInfo.platform, manifest) : null;
+
+  const progressText = (() => {
+    if (progress.state === 'downloading') {
+      const sizeStr =
+        progress.totalBytes > 0
+          ? ` (${formatBytes(progress.downloadedBytes)} / ${formatBytes(progress.totalBytes)})`
+          : progress.downloadedBytes > 0
+            ? ` (${formatBytes(progress.downloadedBytes)})`
+            : '';
+      return `正在下载热更新包 ${progress.progress}%${sizeStr}`;
+    }
+    if (progress.state === 'verifying') return '正在校验 SHA-256 完整性…';
+    if (progress.state === 'extracting') return '正在安全解压并切换新版本…';
+    if (progress.state === 'ready') return `v${progress.version} 热更新已就绪，点击刷新立即生效！`;
+    if (progress.state === 'error') return `热更新失败：${progress.error}`;
+    return '';
+  })();
+
+  return (
+    <div className="modal-backdrop" onClick={isBusy ? undefined : updater.closeModal}>
+      <div className="modal-card modal-sm update-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <div className="update-head-title">
+            <h3 className="serif">
+              {isReady
+                ? '热更新已就绪'
+                : isHot
+                  ? '发现新版本（支持热更新）'
+                  : isNative
+                    ? '发现新版安装包'
+                    : '版本检查'}
+            </h3>
+          </div>
+          {!isBusy && (
+            <button className="modal-close" onClick={updater.closeModal}>✕</button>
+          )}
+        </div>
+
+        <div className="modal-body update-modal-body">
+          <div className="update-ver-compare">
+            <div className="update-ver-box">
+              <span>当前版本</span>
+              <strong>v{versionInfo.bundleVersion}</strong>
+            </div>
+            <span className="update-arrow">→</span>
+            <div className="update-ver-box highlight">
+              <span>最新版本</span>
+              <strong>v{manifest?.version ?? versionInfo.bundleVersion}</strong>
+            </div>
+          </div>
+
+          {isHot && manifest && (
+            <div className="update-mode-pill hot">
+              ⚡ 轻量热更新{manifest.bundleSize ? `（约 ${formatBytes(manifest.bundleSize)}）` : ''} · 无需重装，秒级生效
+            </div>
+          )}
+          {isNative && (
+            <div className="update-mode-pill native">
+              📦 包含原生客户端升级，需下载新版安装包覆盖安装
+            </div>
+          )}
+
+          {manifest?.notes && (
+            <div className="update-notes-box">
+              <strong>更新内容</strong>
+              <p>{manifest.notes}</p>
+            </div>
+          )}
+
+          {result?.status === 'up-to-date' && (
+            <div className="update-status-ok">
+              ✓ 当前已是最新版本（原生壳 v{versionInfo.nativeVersion}
+              {versionInfo.hotActive ? ` · 热更 v${versionInfo.bundleVersion}` : ''}）
+            </div>
+          )}
+
+          {result?.status === 'error' && (
+            <div className="update-status-err">
+              检查更新失败：{result.error}
+            </div>
+          )}
+
+          {progress.state !== 'idle' && (
+            <div className="update-progress-wrap">
+              <div className="update-progress-bar">
+                <div
+                  className={`update-progress-fill ${progress.state === 'error' ? 'err' : ''}`}
+                  style={{ width: `${Math.max(4, progress.progress)}%` }}
+                />
+              </div>
+              <span className={`update-progress-text ${progress.state === 'error' ? 'err' : ''}`}>
+                {progressText}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="modal-foot update-modal-foot">
+          {isReady ? (
+            <button className="btn btn-gold" onClick={updater.applyReload}>
+              立即刷新生效
+            </button>
+          ) : isHot ? (
+            <>
+              <button
+                className="btn btn-ghost"
+                disabled={isBusy}
+                onClick={updater.skipCurrentUpdate}
+              >
+                暂不更新
+              </button>
+              <button
+                className="btn btn-gold"
+                disabled={isBusy}
+                onClick={() => void updater.startHotUpdate()}
+              >
+                {isBusy ? '更新中…' : '立即热更新'}
+              </button>
+            </>
+          ) : isNative && platformDl ? (
+            <>
+              <button className="btn btn-ghost" onClick={updater.skipCurrentUpdate}>
+                稍后再说
+              </button>
+              <button
+                className="btn btn-gold"
+                onClick={() => updater.openDownloadUrl(platformDl.url)}
+              >
+                {platformDl.label}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="btn btn-outline"
+                disabled={checking}
+                onClick={() => void updater.checkNow({ silent: false })}
+              >
+                {checking ? '检查中…' : '重新检查'}
+              </button>
+              <button className="btn btn-gold" onClick={updater.closeModal}>
+                确定
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

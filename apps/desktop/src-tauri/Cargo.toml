@@ -1,6 +1,6 @@
 [package]
 name = "fengjing-mahjong-desktop"
-version = "2.1.0"
+version = "2.2.0"
 description = "枫泾麻将 Windows 桌面端（Tauri 2 + 内置局域网房主 + 防作弊加固）"
 authors = ["ghost0211"]
 edition = "2021"
@@ -21,12 +21,15 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "fs"] }
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"
 if-addrs = "0.13"
 socket2 = "0.5"
 rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [profile.release]
 codegen-units = 1

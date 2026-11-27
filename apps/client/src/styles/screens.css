@@ -2289,6 +2289,184 @@
   color: var(--text-3);
 }
 
+/* ---------- 热更新与版本检查 UI ---------- */
+.nav-update-btn {
+  position: relative;
+}
+
+.nav-update-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff6952;
+  box-shadow: 0 0 0 3px rgba(255, 105, 82, 0.28), 0 0 8px #ff6952;
+  animation: radarDotPulse 1.8s ease-in-out infinite;
+}
+
+.update-settings-box {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(216, 181, 108, 0.24);
+  background: rgba(255, 255, 255, 0.03);
+  gap: 8px;
+}
+
+.update-ver-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(216, 181, 108, 0.14);
+  color: var(--gold-hi);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.update-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.update-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.update-ver-compare {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px;
+  border-radius: var(--r-md);
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--line);
+}
+
+.update-ver-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.update-ver-box span {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.update-ver-box strong {
+  font-size: 17px;
+  color: var(--text);
+}
+
+.update-ver-box.highlight strong {
+  color: var(--gold-hi);
+}
+
+.update-arrow {
+  font-size: 18px;
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.update-mode-pill {
+  padding: 6px 11px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.update-mode-pill.hot {
+  background: rgba(42, 168, 118, 0.18);
+  border: 1px solid rgba(84, 224, 166, 0.42);
+  color: #9ff7d0;
+}
+
+.update-mode-pill.native {
+  background: rgba(216, 181, 108, 0.16);
+  border: 1px solid rgba(232, 198, 118, 0.45);
+  color: var(--gold-hi);
+}
+
+.update-notes-box {
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.update-notes-box strong {
+  display: block;
+  font-size: 12px;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+
+.update-notes-box p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.update-status-ok {
+  text-align: center;
+  font-size: 13px;
+  color: #8df0c4;
+  padding: 6px 0;
+}
+
+.update-status-err {
+  text-align: center;
+  font-size: 12.5px;
+  color: #ff9c8a;
+  padding: 6px 0;
+}
+
+.update-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.update-progress-bar {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #32b886, #f5d882);
+  transition: width 180ms ease;
+}
+
+.update-progress-fill.err {
+  background: #e05242;
+}
+
+.update-progress-text {
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.update-progress-text.err {
+  color: #ff9c8a;
+}
+
+.update-modal-foot {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* 4:3 等偏方平板（手牌下方留白更宽裕，本家铭牌与出牌提示贴底边零遮挡） */
 @media (max-aspect-ratio: 3/2) {
   .hud-3d-bottom-left,

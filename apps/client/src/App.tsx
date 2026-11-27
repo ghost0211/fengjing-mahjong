@@ -6,12 +6,19 @@ import {
   RulesModal,
   SettlementModal,
   SettingsModal,
+  UpdateModal,
 } from './components/Modals.js';
 import { WaitingRoom } from './components/WaitingRoom.js';
+import { useAppUpdater } from './hooks/useAppUpdater.js';
 import { useGameClient } from './hooks/useGameClient.js';
 
 export const App: React.FC = () => {
   const client = useGameClient();
+  const updater = useAppUpdater({
+    customManifestUrl: client.settings.updateManifestUrl,
+    inGame: Boolean(client.gameView || client.roomState),
+    onToast: client.showToast,
+  });
   const [rulesOpen, setRulesOpen] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -73,6 +80,7 @@ export const App: React.FC = () => {
           onOpenRules={() => setRulesOpen(true)}
           onOpenRecords={() => setRecordsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
+          updater={updater}
         />
       )}
 
@@ -87,10 +95,12 @@ export const App: React.FC = () => {
       {settingsOpen && (
         <SettingsModal
           settings={client.settings}
+          updater={updater}
           onUpdate={client.updateSettings}
           onClose={() => setSettingsOpen(false)}
         />
       )}
+      {updater.modalOpen && <UpdateModal updater={updater} />}
 
       {client.toast && <div className="toast-pill">{client.toast}</div>}
     </div>

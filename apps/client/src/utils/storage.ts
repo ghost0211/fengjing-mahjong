@@ -23,6 +23,7 @@ export interface UserSettings {
   sfxEnabled: boolean;
   showHintHelper: boolean;
   serverUrl: string;
+  updateManifestUrl: string;
 }
 
 const SETTINGS_KEY = 'fengjing_mahjong_settings_v2';
@@ -40,6 +41,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   sfxEnabled: true,
   showHintHelper: true,
   serverUrl: '',
+  updateManifestUrl: '',
 };
 
 const VALID_TILE_STYLES: readonly TileStyle[] = [

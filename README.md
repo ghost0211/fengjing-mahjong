@@ -78,9 +78,10 @@ npm run build:apk
 
 ### 5. 构建 Windows Tauri 2 桌面安装包（支持本地与 GitHub Actions 自动发版）
 - **自动发版（推荐）**：推送 `v*` 标签（如 `git tag v2.1.0 && git push origin v2.1.0`）或在 GitHub Actions 页面手动触发 `Build & Release`，即可自动构建并发布：
-  - `fengjing-mahjong-windows-x64-setup.exe`（Windows NSIS 安装包，Release 原生禁 DevTools 防作弊）
+  - `fengjing-mahjong-windows-x64-setup.exe`（Windows NSIS 安装包，Release 原生禁 DevTools 防作弊，支持内置热更新）
   - `fengjing-mahjong-windows-x64-portable.zip`（Windows 免安装绿色单文件版）
-  - `fengjing-mahjong-android.apk`（Android 签名安装包）
+  - `fengjing-mahjong-android.apk`（Android 签名安装包，支持应用内一键热更新）
+  - `hot-update-bundle.zip` + `latest.json`（客户端开屏自动检测 / 手动检查更新与 SHA-256 校验热更新包）
 - **Windows 本地构建**（需已安装 Rust 与 Node.js 22+）：
 ```bash
 npm install

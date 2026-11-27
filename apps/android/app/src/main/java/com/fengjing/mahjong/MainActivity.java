@@ -3,6 +3,7 @@ package com.fengjing.mahjong;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -44,6 +45,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private long lastBackPressMs = 0L;
     private OnBackInvokedCallback backCallback;
+    private HotUpdateManager hotUpdateManager;
     private LanDiscoveryManager lanDiscovery;
     private LanHostServer lanHostServer;
 
@@ -60,8 +62,9 @@ public class MainActivity extends Activity {
             getWindow().setAttributes(lp);
         }
 
+        hotUpdateManager = new HotUpdateManager(this);
         lanDiscovery = new LanDiscoveryManager(this);
-        lanHostServer = new LanHostServer(this, roomsJson -> lanDiscovery.updateRoomsSnapshot(roomsJson));
+        lanHostServer = new LanHostServer(this, hotUpdateManager, roomsJson -> lanDiscovery.updateRoomsSnapshot(roomsJson));
 
         webView = new WebView(this);
         webView.setBackgroundColor(0xFF091310);
@@ -79,7 +82,10 @@ public class MainActivity extends Activity {
         settings.setTextZoom(100);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
-        webView.addJavascriptInterface(new AndroidBridge(this, lanHostServer, lanDiscovery), "FengjingAndroid");
+        webView.addJavascriptInterface(
+            new AndroidBridge(this, lanHostServer, lanDiscovery, hotUpdateManager),
+            "FengjingAndroid"
+        );
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new LocalAssetWebViewClient());
 
@@ -213,7 +219,9 @@ public class MainActivity extends Activity {
             }
 
             try {
-                InputStream stream = getAssets().open(ASSET_PREFIX + path);
+                InputStream stream = hotUpdateManager != null
+                    ? hotUpdateManager.openAssetStream(path)
+                    : getAssets().open(ASSET_PREFIX + path);
                 String mime = guessMimeType(path);
                 String encoding = isTextMime(mime) ? "UTF-8" : null;
                 return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
@@ -249,15 +257,79 @@ public class MainActivity extends Activity {
         return "application/octet-stream";
     }
 
+    void reloadAppForHotUpdate() {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.clearCache(true);
+                webView.loadUrl(START_URL);
+            }
+        });
+    }
+
     private static final class AndroidBridge {
+        private final MainActivity activity;
         private final Context context;
         private final LanHostServer hostServer;
         private final LanDiscoveryManager discovery;
+        private final HotUpdateManager hotUpdater;
 
-        AndroidBridge(Context context, LanHostServer hostServer, LanDiscoveryManager discovery) {
-            this.context = context.getApplicationContext();
+        AndroidBridge(
+            MainActivity activity,
+            LanHostServer hostServer,
+            LanDiscoveryManager discovery,
+            HotUpdateManager hotUpdater
+        ) {
+            this.activity = activity;
+            this.context = activity.getApplicationContext();
             this.hostServer = hostServer;
             this.discovery = discovery;
+            this.hotUpdater = hotUpdater;
+        }
+
+        @JavascriptInterface
+        public String getAppVersionInfoJson() {
+            return hotUpdater.getVersionInfoJson();
+        }
+
+        @JavascriptInterface
+        public String fetchUrlText(String url) {
+            return hotUpdater.fetchUrlTextJson(url);
+        }
+
+        @JavascriptInterface
+        public boolean startHotUpdate(String bundleUrl, String sha256, String version, String minNativeVersion) {
+            return hotUpdater.startHotUpdate(bundleUrl, sha256, version, minNativeVersion);
+        }
+
+        @JavascriptInterface
+        public String getHotUpdateProgressJson() {
+            return hotUpdater.getProgressJson();
+        }
+
+        @JavascriptInterface
+        public void applyHotUpdateReload() {
+            activity.reloadAppForHotUpdate();
+        }
+
+        @JavascriptInterface
+        public void clearHotUpdate() {
+            hotUpdater.clearHotUpdate();
+            activity.reloadAppForHotUpdate();
+        }
+
+        @JavascriptInterface
+        public boolean openExternalUrl(String url) {
+            if (url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+                return false;
+            }
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
         }
 
         @JavascriptInterface

@@ -1,3 +1,4 @@
+use crate::hot_update::HotUpdateManager;
 use crate::lan_discovery::LanDiscoveryManager;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Query, State};
@@ -21,6 +22,7 @@ type WsTx = mpsc::UnboundedSender<Message>;
 struct InnerServerState {
     app: AppHandle,
     discovery: Arc<LanDiscoveryManager>,
+    updater: Arc<HotUpdateManager>,
     port: u16,
     host_token: String,
     next_peer_seq: AtomicU64,
@@ -54,6 +56,7 @@ impl LanHostManager {
         &self,
         app: AppHandle,
         discovery: Arc<LanDiscoveryManager>,
+        updater: Arc<HotUpdateManager>,
         preferred_port: u16,
     ) -> Result<(u16, String), String> {
         {
@@ -75,6 +78,7 @@ impl LanHostManager {
         let state = Arc::new(InnerServerState {
             app,
             discovery,
+            updater,
             port: bound_port,
             host_token: host_token.clone(),
             next_peer_seq: AtomicU64::new(0),
@@ -228,25 +232,9 @@ async fn serve_static(State(state): State<SharedServerState>, uri: Uri) -> Respo
         return (StatusCode::FORBIDDEN, "Forbidden").into_response();
     }
 
-    let resolver = state.app.asset_resolver();
-    let asset = resolver
-        .get(rel.to_string())
-        .or_else(|| resolver.get(format!("/{rel}")))
-        .or_else(|| {
-            if !rel.contains('.') {
-                resolver
-                    .get("index.html".to_string())
-                    .or_else(|| resolver.get("/index.html".to_string()))
-            } else {
-                None
-            }
-        });
-
-    let Some(asset) = asset else {
+    let Some((bytes, mime)) = state.updater.read_asset(&state.app, rel) else {
         return (StatusCode::NOT_FOUND, "Not Found").into_response();
     };
-
-    let mime = guess_mime_type(rel, &asset.mime_type);
     let ct = HeaderValue::from_str(&mime)
         .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
 
@@ -257,36 +245,9 @@ async fn serve_static(State(state): State<SharedServerState>, uri: Uri) -> Respo
             (header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*")),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-cache")),
         ],
-        asset.bytes.to_vec(),
+        bytes,
     )
         .into_response()
-}
-
-fn guess_mime_type(path: &str, fallback: &str) -> String {
-    let lower = path.to_lowercase();
-    if lower.ends_with(".html") {
-        "text/html; charset=utf-8".into()
-    } else if lower.ends_with(".js") || lower.ends_with(".mjs") {
-        "application/javascript; charset=utf-8".into()
-    } else if lower.ends_with(".css") {
-        "text/css; charset=utf-8".into()
-    } else if lower.ends_with(".svg") {
-        "image/svg+xml".into()
-    } else if lower.ends_with(".json") {
-        "application/json; charset=utf-8".into()
-    } else if lower.ends_with(".png") {
-        "image/png".into()
-    } else if lower.ends_with(".webp") {
-        "image/webp".into()
-    } else if lower.ends_with(".mp3") {
-        "audio/mpeg".into()
-    } else if lower.ends_with(".ico") {
-        "image/x-icon".into()
-    } else if !fallback.is_empty() {
-        fallback.to_string()
-    } else {
-        "application/octet-stream".into()
-    }
 }
 
 #[derive(Deserialize)]

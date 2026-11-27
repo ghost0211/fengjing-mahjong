@@ -43,6 +43,7 @@ public final class LanHostServer {
     private static final int MAX_WS_PAYLOAD_BYTES = 256 * 1024;
 
     private final Context appContext;
+    private final HotUpdateManager hotUpdateManager;
     private final Consumer<String> onRoomsSnapshot;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicInteger nextPeerSeq = new AtomicInteger(0);
@@ -56,8 +57,9 @@ public final class LanHostServer {
     private volatile String roomsJson = "[]";
     private volatile int roomsCount = 0;
 
-    public LanHostServer(Context appContext, Consumer<String> onRoomsSnapshot) {
+    public LanHostServer(Context appContext, HotUpdateManager hotUpdateManager, Consumer<String> onRoomsSnapshot) {
         this.appContext = appContext.getApplicationContext();
+        this.hotUpdateManager = hotUpdateManager;
         this.onRoomsSnapshot = onRoomsSnapshot;
     }
 
@@ -364,11 +366,14 @@ public final class LanHostServer {
             return;
         }
 
-        AssetManager assets = appContext.getAssets();
-        byte[] data = readAssetBytes(assets, ASSET_PREFIX + relPath);
+        byte[] data = hotUpdateManager != null
+            ? hotUpdateManager.readAssetBytes(relPath)
+            : readAssetBytes(appContext.getAssets(), ASSET_PREFIX + relPath);
         String resolvedPath = relPath;
         if (data == null && !relPath.contains(".")) {
-            data = readAssetBytes(assets, ASSET_PREFIX + "index.html");
+            data = hotUpdateManager != null
+                ? hotUpdateManager.readAssetBytes("index.html")
+                : readAssetBytes(appContext.getAssets(), ASSET_PREFIX + "index.html");
             resolvedPath = "index.html";
         }
         if (data == null) {
