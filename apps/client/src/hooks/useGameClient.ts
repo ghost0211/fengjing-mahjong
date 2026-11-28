@@ -431,6 +431,7 @@ export function useGameClient() {
     (transport: GameTransport, mode: SessionMode, initialCmd?: ClientMessage) => {
       teardownTransport();
       transportRef.current = transport;
+      sessionModeRef.current = mode;
       setSessionMode(mode);
       if (initialCmd) {
         pendingSendRef.current = initialCmd;
@@ -660,10 +661,10 @@ export function useGameClient() {
   );
 
   // 2d. 房主生成/核验「真·零云微信离线口令」
-  const createManualP2pInvite = useCallback(async () => {
+  const createManualP2pInvite = useCallback(async (onStage?: (stage: string) => void) => {
     const mgr = p2pHostRef.current;
     if (!mgr) throw new Error('仅互联网 P2P 房主可生成离线口令');
-    return mgr.createManualInvite();
+    return mgr.createManualInvite(onStage);
   }, []);
 
   const acceptManualP2pAnswer = useCallback(
@@ -678,15 +679,22 @@ export function useGameClient() {
 
   // 2e. 牌友粘贴房主离线邀请口令，生成应答口令并等待房主放行入座
   const beginManualP2pJoin = useCallback(
-    async (offerCode: string): Promise<{ roomId: string; answerCode: string }> => {
+    async (
+      offerCode: string,
+      onStage?: (stage: string) => void,
+    ): Promise<{ roomId: string; answerCode: string }> => {
       audioEngine.unlock();
       stopNativeLanHost();
       setLanHostInfo(null);
       const s = settingsRef.current;
-      const { roomId, answerCode, transport } = await createManualGuestAnswer(offerCode, {
-        customBrokerUrl: s.p2pSignalingUrl,
-        customIceConfig: s.p2pIceServers,
-      });
+      const { roomId, answerCode, transport } = await createManualGuestAnswer(
+        offerCode,
+        {
+          customBrokerUrl: s.p2pSignalingUrl,
+          customIceConfig: s.p2pIceServers,
+        },
+        onStage,
+      );
       mountTransport(transport, 'p2p-guest', {
         type: 'JOIN_ROOM',
         roomId,

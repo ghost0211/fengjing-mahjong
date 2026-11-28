@@ -126,34 +126,89 @@ function base64UrlToBytes(b64url: string): Uint8Array {
   return out;
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer !== null) clearTimeout(timer);
+  });
+}
+
+function createSafePeerConnection(customIceConfig?: string): RTCPeerConnection {
+  try {
+    return new RTCPeerConnection({ iceServers: buildIceServers(customIceConfig) });
+  } catch {
+    return new RTCPeerConnection({ iceServers: DEFAULT_ICE_SERVERS });
+  }
+}
+
+async function readAllStreamBytes(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        total += value.byteLength;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
 async function compressText(text: string): Promise<{ compressed: boolean; data: Uint8Array }> {
   const raw = new TextEncoder().encode(text);
-  if (typeof CompressionStream !== 'undefined') {
+  if (
+    typeof CompressionStream !== 'undefined' &&
+    typeof Blob !== 'undefined' &&
+    typeof Blob.prototype.stream === 'function'
+  ) {
     try {
-      const cs = new CompressionStream('deflate-raw');
-      // 必须先启动 readable 消费再写 writable，避免 Chromium / WebView TransformStream 背压死锁！
-      const readPromise = new Response(cs.readable).arrayBuffer();
-      const writer = cs.writable.getWriter();
-      const writePromise = writer.write(raw).then(() => writer.close());
-      const [buf] = await Promise.all([readPromise, writePromise]);
-      return { compressed: true, data: new Uint8Array(buf) };
+      // 使用 Blob.stream().pipeThrough(...) + 显式 reader 循环，并加 800ms 硬超时保护，
+      // 彻底杜绝任何 WebView / WebView2 的 TransformStream 背压死锁或永久挂起。
+      const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const data = await withTimeout(readAllStreamBytes(stream), 800, 'compress timeout');
+      if (data.byteLength > 0) {
+        return { compressed: true, data };
+      }
     } catch {
-      // fallback raw
+      // fallback raw (FJMJ-O1R / FJMJ-A1R)
     }
   }
   return { compressed: false, data: raw };
 }
 
 async function decompressText(compressed: boolean, data: Uint8Array): Promise<string> {
-  if (compressed && typeof DecompressionStream !== 'undefined') {
-    const ds = new DecompressionStream('deflate-raw');
-    const readPromise = new Response(ds.readable).arrayBuffer();
-    const writer = ds.writable.getWriter();
-    const writePromise = writer
-      .write(data as unknown as BufferSource)
-      .then(() => writer.close());
-    const [buf] = await Promise.all([readPromise, writePromise]);
-    return new TextDecoder().decode(buf);
+  if (compressed) {
+    if (
+      typeof DecompressionStream === 'undefined' ||
+      typeof Blob === 'undefined' ||
+      typeof Blob.prototype.stream !== 'function'
+    ) {
+      throw new Error('当前浏览器版本过低，不支持解压该压缩口令');
+    }
+    const stream = new Blob([data as unknown as BlobPart])
+      .stream()
+      .pipeThrough(new DecompressionStream('deflate-raw'));
+    const bytes = await withTimeout(
+      readAllStreamBytes(stream),
+      1800,
+      '解析压缩口令超时，请检查口令是否复制完整',
+    );
+    return new TextDecoder().decode(bytes);
   }
   return new TextDecoder().decode(data);
 }
@@ -202,35 +257,83 @@ export async function decodeManualCode(
   return { roomId: parsed.r, sdp: parsed.s };
 }
 
-function waitForIceGathering(pc: RTCPeerConnection, maxWaitMs = 2600): Promise<void> {
-  if (pc.iceGatheringState === 'complete') return Promise.resolve();
-  return new Promise((resolve) => {
-    let settled = false;
-    let srflxSeenTimer: ReturnType<typeof setTimeout> | null = null;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
+interface IceGatheringTracker {
+  wait: (maxWaitMs?: number) => Promise<void>;
+  dispose: () => void;
+}
+
+/**
+ * 必须在 setLocalDescription 之前挂载，避免早期 srflx 候选或快速 complete 丢失导致多等满超时。
+ */
+function createIceGatheringTracker(pc: RTCPeerConnection): IceGatheringTracker {
+  let done = pc.iceGatheringState === 'complete';
+  let sawSrflx = false;
+  let srflxTimer: ReturnType<typeof setTimeout> | null = null;
+  let hardTimer: ReturnType<typeof setTimeout> | null = null;
+  let resolveWait: (() => void) | null = null;
+
+  const cleanup = () => {
+    if (srflxTimer !== null) {
+      clearTimeout(srflxTimer);
+      srflxTimer = null;
+    }
+    if (hardTimer !== null) {
       clearTimeout(hardTimer);
-      if (srflxSeenTimer) clearTimeout(srflxSeenTimer);
-      pc.removeEventListener('icegatheringstatechange', onState);
-      pc.removeEventListener('icecandidate', onCand);
-      resolve();
-    };
-    const onState = () => {
-      if (pc.iceGatheringState === 'complete') finish();
-    };
-    const onCand = (ev: RTCPeerConnectionIceEvent) => {
-      if (!ev.candidate) {
-        finish();
-      } else if (ev.candidate.candidate.includes(' typ srflx') && !srflxSeenTimer) {
-        // 已经拿到公网 STUN 反射地址，再稍等 500ms 收集更多候选后直接提速返回
-        srflxSeenTimer = setTimeout(finish, 500);
+      hardTimer = null;
+    }
+    pc.removeEventListener('icegatheringstatechange', onState);
+    pc.removeEventListener('icecandidate', onCand);
+  };
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    cleanup();
+    const cb = resolveWait;
+    resolveWait = null;
+    cb?.();
+  };
+
+  const onState = () => {
+    if (pc.iceGatheringState === 'complete') finish();
+  };
+
+  const onCand = (ev: RTCPeerConnectionIceEvent) => {
+    if (!ev.candidate) {
+      finish();
+    } else if (ev.candidate.candidate.includes(' typ srflx')) {
+      sawSrflx = true;
+      if (resolveWait && srflxTimer === null) {
+        srflxTimer = setTimeout(finish, 450);
       }
-    };
-    const hardTimer = setTimeout(finish, maxWaitMs);
+    }
+  };
+
+  if (!done) {
     pc.addEventListener('icegatheringstatechange', onState);
     pc.addEventListener('icecandidate', onCand);
-  });
+  }
+
+  return {
+    wait(maxWaitMs = 2200): Promise<void> {
+      if (done || pc.iceGatheringState === 'complete') {
+        finish();
+        return Promise.resolve();
+      }
+      return new Promise((resolve) => {
+        resolveWait = resolve;
+        if (sawSrflx && srflxTimer === null) {
+          srflxTimer = setTimeout(finish, 450);
+        }
+        hardTimer = setTimeout(finish, maxWaitMs);
+      });
+    },
+    dispose() {
+      done = true;
+      resolveWait = null;
+      cleanup();
+    },
+  };
 }
 
 /* ===================== 房主侧 P2P 接入管理器 ===================== */
@@ -494,12 +597,15 @@ export class P2pHostManager {
   }
 
   /** 真·零云模式：房主离线生成一条可发微信的邀请口令 */
-  async createManualInvite(): Promise<{ inviteId: string; offerCode: string }> {
+  async createManualInvite(
+    onStage?: (stage: string) => void,
+  ): Promise<{ inviteId: string; offerCode: string }> {
     if (!this.roomId) throw new Error('房间尚未创建');
     if (!isWebRtcSupported()) throw new Error('当前设备不支持 WebRTC P2P');
 
+    onStage?.('正在初始化 P2P 通道…');
     const inviteId = randomId('m');
-    const pc = new RTCPeerConnection({ iceServers: buildIceServers(this.config.customIceConfig) });
+    const pc = createSafePeerConnection(this.config.customIceConfig);
     const dc = pc.createDataChannel('fjmj-game', { ordered: true });
     const slot: HostPeerSlot = {
       guestId: inviteId,
@@ -513,25 +619,53 @@ export class P2pHostManager {
     this.manualInvites.set(inviteId, slot);
     this.bindPeerChannel(slot);
 
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await waitForIceGathering(pc, 2600);
-    const localSdp = pc.localDescription?.sdp || offer.sdp || '';
-    if (!localSdp) {
-      this.cleanupPeer(inviteId);
-      throw new Error('生成本地连接信息失败');
-    }
+    const iceTracker = createIceGatheringTracker(pc);
+    try {
+      const offer = await withTimeout(
+        pc.createOffer(),
+        4000,
+        '创建本地连接信息超时，请重试',
+      );
+      await withTimeout(
+        pc.setLocalDescription(offer),
+        4000,
+        '初始化本地网络描述超时，请重试',
+      );
+      onStage?.('正在探测网络并收集节点…');
+      await iceTracker.wait(2200);
+      const localSdp = pc.localDescription?.sdp || offer.sdp || '';
+      if (!localSdp) {
+        throw new Error('生成本地连接信息失败');
+      }
 
-    const offerCode = await encodeManualCode('offer', this.roomId, localSdp);
-    return { inviteId, offerCode };
+      onStage?.('正在打包邀请口令…');
+      const offerCode = await withTimeout(
+        encodeManualCode('offer', this.roomId, localSdp),
+        2000,
+        '打包邀请口令超时，请重试',
+      );
+      return { inviteId, offerCode };
+    } catch (err) {
+      iceTracker.dispose();
+      this.cleanupPeer(inviteId);
+      throw err;
+    }
   }
 
   /** 真·零云模式：房主粘贴牌友发回的应答口令完成 P2P 直连 */
   async acceptManualAnswer(inviteId: string, answerCode: string): Promise<void> {
     const slot = this.manualInvites.get(inviteId);
     if (!slot) throw new Error('请先生成一条邀请口令');
-    const decoded = await decodeManualCode(answerCode, 'answer');
-    await slot.pc.setRemoteDescription({ type: 'answer', sdp: decoded.sdp });
+    const decoded = await withTimeout(
+      decodeManualCode(answerCode, 'answer'),
+      2500,
+      '解析应答口令超时，请检查口令是否完整',
+    );
+    await withTimeout(
+      slot.pc.setRemoteDescription({ type: 'answer', sdp: decoded.sdp }),
+      4000,
+      '建立 P2P 连接超时，请重新生成邀请口令',
+    );
     slot.remoteDescSet = true;
   }
 
@@ -1021,24 +1155,52 @@ export class ManualWebRtcGuestTransport implements GameTransport {
 export async function createManualGuestAnswer(
   offerCode: string,
   config: P2pNetworkConfig,
+  onStage?: (stage: string) => void,
 ): Promise<{ roomId: string; answerCode: string; transport: ManualWebRtcGuestTransport }> {
   if (!isWebRtcSupported()) {
     throw new Error('当前设备不支持 WebRTC P2P');
   }
-  const { roomId, sdp } = await decodeManualCode(offerCode, 'offer');
-  const pc = new RTCPeerConnection({ iceServers: buildIceServers(config.customIceConfig) });
+  onStage?.('正在解析房主邀请口令…');
+  const { roomId, sdp } = await withTimeout(
+    decodeManualCode(offerCode, 'offer'),
+    2500,
+    '解析邀请口令超时，请检查口令是否完整',
+  );
+
+  onStage?.('正在初始化 P2P 通道…');
+  const pc = createSafePeerConnection(config.customIceConfig);
   const transport = new ManualWebRtcGuestTransport(pc);
+  const iceTracker = createIceGatheringTracker(pc);
 
-  await pc.setRemoteDescription({ type: 'offer', sdp });
-  const answer = await pc.createAnswer();
-  await pc.setLocalDescription(answer);
-  await waitForIceGathering(pc, 2600);
-  const localSdp = pc.localDescription?.sdp || answer.sdp || '';
-  if (!localSdp) {
+  try {
+    await withTimeout(
+      pc.setRemoteDescription({ type: 'offer', sdp }),
+      4000,
+      '应用房主口令超时，请检查口令是否完整或已过期',
+    );
+    const answer = await withTimeout(pc.createAnswer(), 4000, '生成应答连接信息超时，请重试');
+    await withTimeout(
+      pc.setLocalDescription(answer),
+      4000,
+      '写入本地应答信息超时，请重试',
+    );
+    onStage?.('正在探测网络并收集节点…');
+    await iceTracker.wait(2200);
+    const localSdp = pc.localDescription?.sdp || answer.sdp || '';
+    if (!localSdp) {
+      throw new Error('生成应答口令失败');
+    }
+
+    onStage?.('正在打包应答口令…');
+    const answerCode = await withTimeout(
+      encodeManualCode('answer', roomId, localSdp),
+      2000,
+      '打包应答口令超时，请重试',
+    );
+    return { roomId, answerCode, transport };
+  } catch (err) {
+    iceTracker.dispose();
     transport.dispose();
-    throw new Error('生成应答口令失败');
+    throw err;
   }
-
-  const answerCode = await encodeManualCode('answer', roomId, localSdp);
-  return { roomId, answerCode, transport };
 }

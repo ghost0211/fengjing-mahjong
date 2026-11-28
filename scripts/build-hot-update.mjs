@@ -32,7 +32,7 @@ const minNativeVersion = (process.env.MIN_NATIVE_VERSION || '2.3.0').trim().repl
 const repo = process.env.GITHUB_REPOSITORY || 'ghost0211/fengjing-mahjong';
 const notes = (
   process.env.RELEASE_NOTES ||
-  `枫泾麻将 ${tag} 热更新修复：\n• 修复微信离线口令直连（零云兜底）生成/解析口令时因 CompressionStream 背压死锁导致一直卡住的问题；\n• 修复安卓 WebView 点击复制口令/房号无法写入系统剪贴板的问题。`
+  `枫泾麻将 ${tag} 热更新与稳定性修复：\n• 彻底加固微信离线口令直连全链路（改用 Blob.stream().pipeThrough 并为压缩/解压/WebRTC Offer/Answer 全部增加硬超时保护与自动回退，杜绝卡在「正在探测网络并生成口令」）；\n• 安卓端新增原生系统剪贴板桥接（ClipboardManager），生成口令后一键可靠复制，不再受非 HTTPS 或异步手势限制；\n• 修复安卓 WebView 热更新重载可能命中旧缓存的问题，并支持切回前台自动静默检查更新。`
 ).trim();
 
 mkdirSync(outDir, { recursive: true });

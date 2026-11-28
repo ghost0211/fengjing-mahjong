@@ -29,7 +29,10 @@ interface LobbyScreenProps {
   onStartLanHost: () => void;
   onStartP2pHost: () => void;
   onJoinP2pRoom: (roomId: string) => void;
-  onBeginManualP2pJoin: (offerCode: string) => Promise<{ roomId: string; answerCode: string }>;
+  onBeginManualP2pJoin: (
+    offerCode: string,
+    onStage?: (stage: string) => void,
+  ) => Promise<{ roomId: string; answerCode: string }>;
   onCancelConnect: () => void;
   onJoinRemote: (baseUrl: string, roomId: string) => void;
   onConnectServer: (baseUrl: string) => void;
@@ -89,6 +92,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [manualOfferInput, setManualOfferInput] = useState('');
   const [manualAnswerCode, setManualAnswerCode] = useState('');
   const [manualBusy, setManualBusy] = useState(false);
+  const [manualStage, setManualStage] = useState('');
   const [manualError, setManualError] = useState<string | null>(null);
 
   const isApk = isNativeLanHostSupported();
@@ -133,14 +137,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const handleGenerateManualAnswer = async () => {
     setManualError(null);
     setManualBusy(true);
+    setManualStage('正在探测网络并生成应答口令…');
     try {
-      const { answerCode } = await onBeginManualP2pJoin(manualOfferInput);
+      const { answerCode } = await onBeginManualP2pJoin(manualOfferInput, (stage) => {
+        setManualStage(stage);
+      });
       setManualAnswerCode(answerCode);
       onCopy(answerCode);
     } catch (err) {
       setManualError(err instanceof Error ? err.message : '解析邀请口令失败');
     } finally {
       setManualBusy(false);
+      setManualStage('');
     }
   };
 
@@ -644,7 +652,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     disabled={manualBusy || !manualOfferInput.trim()}
                     onClick={() => void handleGenerateManualAnswer()}
                   >
-                    {manualBusy ? '正在探测网络并生成应答口令…' : '2. 生成并复制应答口令'}
+                    {manualBusy
+                      ? manualStage || '正在探测网络并生成应答口令…'
+                      : '2. 生成并复制应答口令'}
                   </button>
                   {manualError && <p className="p2p-error-text">{manualError}</p>}
                   {manualAnswerCode && (

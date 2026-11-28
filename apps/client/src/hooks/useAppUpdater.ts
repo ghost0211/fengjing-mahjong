@@ -65,6 +65,9 @@ export function useAppUpdater(options: {
   const customUrlRef = useRef(customManifestUrl);
   customUrlRef.current = customManifestUrl;
   const autoCheckedRef = useRef(false);
+  const lastCheckAtRef = useRef(0);
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
 
   // 初始化读取本机版本信息
   useEffect(() => {
@@ -74,6 +77,7 @@ export function useAppUpdater(options: {
   const checkNow = useCallback(
     async (opts?: { silent?: boolean }) => {
       const silent = Boolean(opts?.silent);
+      lastCheckAtRef.current = Date.now();
       setChecking(true);
       try {
         const res = await checkForAppUpdate({
@@ -102,16 +106,29 @@ export function useAppUpdater(options: {
     [onToast],
   );
 
-  // 刚打开游戏时自动后台检查更新（仅在大厅且每个会话自动执行一次）
+  // 刚打开游戏时自动后台检查更新，以及从后台切回大厅超过 15 分钟时重新静默检测
   useEffect(() => {
-    if (autoCheckedRef.current) return;
-    autoCheckedRef.current = true;
-    const t = setTimeout(() => {
-      if (!inGameRef.current) {
-        void checkNow({ silent: true });
-      }
-    }, 1800);
-    return () => clearTimeout(t);
+    if (!autoCheckedRef.current) {
+      autoCheckedRef.current = true;
+      const t = setTimeout(() => {
+        if (!inGameRef.current) {
+          void checkNow({ silent: true });
+        }
+      }, 1800);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [checkNow]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (inGameRef.current || modalOpenRef.current) return;
+      if (Date.now() - lastCheckAtRef.current < 15 * 60 * 1000) return;
+      void checkNow({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, [checkNow]);
 
   // 热更新下载/校验/解压进度轮询

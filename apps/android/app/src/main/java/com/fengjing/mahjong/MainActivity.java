@@ -3,12 +3,15 @@ package com.fengjing.mahjong;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -38,6 +41,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final String VIRTUAL_HOST = "appassets.fengjing.local";
@@ -85,7 +90,7 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setTextZoom(100);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
         webView.addJavascriptInterface(
             new AndroidBridge(this, lanHostServer, lanDiscovery, hotUpdateManager),
@@ -219,7 +224,7 @@ public class MainActivity extends Activity {
 
             Map<String, String> headers = new HashMap<>();
             headers.put("Access-Control-Allow-Origin", "*");
-            headers.put("Cache-Control", "no-cache");
+            headers.put("Cache-Control", "no-store, no-cache, must-revalidate");
 
             if (path.contains("..")) {
                 return new WebResourceResponse(
@@ -270,9 +275,43 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (webView != null) {
                 webView.clearCache(true);
-                webView.loadUrl(START_URL);
+                webView.loadUrl(START_URL + "?hot=" + System.currentTimeMillis());
             }
         });
+    }
+
+    boolean copyTextToClipboard(String text) {
+        if (text == null) return false;
+        final boolean[] ok = new boolean[] { false };
+        Runnable task = () -> {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("fengjing-mahjong", text));
+                    ok[0] = true;
+                }
+            } catch (Throwable ignored) {
+                ok[0] = false;
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            task.run();
+            return ok[0];
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        runOnUiThread(() -> {
+            try {
+                task.run();
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(600, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return ok[0];
     }
 
     String requestAndStartVoiceMic() {
@@ -396,6 +435,11 @@ public class MainActivity extends Activity {
         public void clearHotUpdate() {
             hotUpdater.clearHotUpdate();
             activity.reloadAppForHotUpdate();
+        }
+
+        @JavascriptInterface
+        public boolean copyToClipboard(String text) {
+            return activity.copyTextToClipboard(text);
         }
 
         @JavascriptInterface

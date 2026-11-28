@@ -24,31 +24,66 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const handleCopy = (text: string) => {
+    // 1. 安卓 APK 优先走原生 ClipboardManager（无视异步手势过期与非 HTTPS 限制，100% 写入系统剪贴板）
+    const androidBridge = (
+      window as unknown as { FengjingAndroid?: { copyToClipboard?: (v: string) => boolean } }
+    ).FengjingAndroid;
+    if (androidBridge?.copyToClipboard) {
+      try {
+        if (androidBridge.copyToClipboard(text)) {
+          client.showToast('已复制到剪贴板');
+          return;
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
     const fallbackCopy = () => {
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
-        ta.setAttribute('readonly', '');
         ta.style.position = 'fixed';
-        ta.style.top = '-9999px';
-        ta.style.opacity = '0';
+        ta.style.left = '0';
+        ta.style.top = '0';
+        ta.style.width = '1px';
+        ta.style.height = '1px';
+        ta.style.opacity = '0.01';
+        ta.style.pointerEvents = 'none';
         document.body.appendChild(ta);
         ta.focus();
         ta.select();
         ta.setSelectionRange(0, text.length);
         const ok = document.execCommand('copy');
         document.body.removeChild(ta);
-        client.showToast(ok ? '已复制到剪贴板' : '复制失败，请长按文本框手动复制');
+        client.showToast(ok ? '已复制到剪贴板' : '口令已生成，请长按文本框手动复制');
       } catch {
-        client.showToast('复制失败，请长按文本框手动复制');
+        client.showToast('口令已生成，请长按文本框手动复制');
       }
     };
 
     if (navigator.clipboard?.writeText) {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          fallbackCopy();
+        }
+      }, 1000);
       navigator.clipboard
         .writeText(text)
-        .then(() => client.showToast('已复制到剪贴板'))
-        .catch(fallbackCopy);
+        .then(() => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          client.showToast('已复制到剪贴板');
+        })
+        .catch(() => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          fallbackCopy();
+        });
     } else {
       fallbackCopy();
     }

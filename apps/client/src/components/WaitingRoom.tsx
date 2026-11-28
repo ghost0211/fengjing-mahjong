@@ -28,7 +28,9 @@ interface WaitingRoomProps {
   p2pHostStatus: P2pHostStatus | null;
   shareUrl: string | null;
   voiceChat: VoiceChatController;
-  onCreateManualP2pInvite: () => Promise<{ inviteId: string; offerCode: string }>;
+  onCreateManualP2pInvite: (
+    onStage?: (stage: string) => void,
+  ) => Promise<{ inviteId: string; offerCode: string }>;
   onAcceptManualP2pAnswer: (inviteId: string, answerCode: string) => Promise<void>;
   onSend: (msg: ClientMessage) => void;
   onLeave: () => void;
@@ -58,6 +60,7 @@ export const WaitingRoom: React.FC<WaitingRoomProps> = ({
   const [manualOfferCode, setManualOfferCode] = useState('');
   const [manualAnswerInput, setManualAnswerInput] = useState('');
   const [manualBusy, setManualBusy] = useState(false);
+  const [manualStage, setManualStage] = useState('');
   const [manualError, setManualError] = useState<string | null>(null);
   const [showLanQr, setShowLanQr] = useState(false);
 
@@ -79,8 +82,11 @@ export const WaitingRoom: React.FC<WaitingRoomProps> = ({
   const handleGenerateInvite = async () => {
     setManualError(null);
     setManualBusy(true);
+    setManualStage('正在探测网络并生成口令…');
     try {
-      const { inviteId, offerCode } = await onCreateManualP2pInvite();
+      const { inviteId, offerCode } = await onCreateManualP2pInvite((stage) => {
+        setManualStage(stage);
+      });
       setManualInviteId(inviteId);
       setManualOfferCode(offerCode);
       setManualAnswerInput('');
@@ -89,6 +95,7 @@ export const WaitingRoom: React.FC<WaitingRoomProps> = ({
       setManualError(err instanceof Error ? err.message : '生成邀请口令失败');
     } finally {
       setManualBusy(false);
+      setManualStage('');
     }
   };
 
@@ -439,7 +446,11 @@ export const WaitingRoom: React.FC<WaitingRoomProps> = ({
                 disabled={manualBusy}
                 onClick={() => void handleGenerateInvite()}
               >
-                {manualBusy && !manualOfferCode ? '正在探测网络并生成口令…' : '1. 生成并复制房主邀请口令'}
+                {manualBusy
+                  ? manualStage || '正在探测网络并生成口令…'
+                  : manualOfferCode
+                    ? '🔄 重新生成房主邀请口令（发给下一位牌友）'
+                    : '1. 生成并复制房主邀请口令'}
               </button>
               {manualOfferCode && (
                 <div className="manual-answer-ready">
