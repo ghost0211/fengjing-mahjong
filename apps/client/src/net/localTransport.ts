@@ -29,6 +29,8 @@ export class LocalWorkerTransport implements GameTransport {
 
   private readonly messageListeners = new Set<(msg: ServerMessage) => void>();
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
+  private readonly extSendListeners = new Set<(peerId: string, payload: string) => void>();
+  private readonly extKickListeners = new Set<(peerId: string, code?: number, reason?: string) => void>();
 
   constructor(
     private readonly callbacks: LocalTransportCallbacks = {},
@@ -44,6 +46,16 @@ export class LocalWorkerTransport implements GameTransport {
     this.statusListeners.add(cb);
     cb(this.status);
     return () => this.statusListeners.delete(cb);
+  }
+
+  onExternalPeerSend(cb: (peerId: string, payload: string) => void): () => void {
+    this.extSendListeners.add(cb);
+    return () => this.extSendListeners.delete(cb);
+  }
+
+  onExternalPeerKick(cb: (peerId: string, code?: number, reason?: string) => void): () => void {
+    this.extKickListeners.add(cb);
+    return () => this.extKickListeners.delete(cb);
   }
 
   private setStatus(status: ConnectionStatus): void {
@@ -74,6 +86,12 @@ export class LocalWorkerTransport implements GameTransport {
           peerCount: ev.peerCount,
           error: ev.error,
         });
+        break;
+      case 'EXT_PEER_SEND':
+        for (const cb of this.extSendListeners) cb(ev.peerId, ev.payload);
+        break;
+      case 'EXT_PEER_KICK':
+        for (const cb of this.extKickListeners) cb(ev.peerId, ev.code, ev.reason);
         break;
     }
   }
@@ -144,6 +162,18 @@ export class LocalWorkerTransport implements GameTransport {
 
   detachLanBridge(): void {
     this.postCommand({ type: 'LAN_BRIDGE_DETACH' });
+  }
+
+  openExternalPeer(peerId: string): void {
+    this.postCommand({ type: 'EXT_PEER_OPEN', peerId });
+  }
+
+  deliverExternalPeerMessage(peerId: string, payload: string): void {
+    this.postCommand({ type: 'EXT_PEER_MSG', peerId, payload });
+  }
+
+  closeExternalPeer(peerId: string): void {
+    this.postCommand({ type: 'EXT_PEER_CLOSE', peerId });
   }
 
   resetRooms(): void {

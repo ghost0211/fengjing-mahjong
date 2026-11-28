@@ -136,7 +136,7 @@ jobs:
             - **Windows 电脑安装版（推荐）**：下载 `fengjing-mahjong-windows-x64-setup.exe` 双击安装（免装 Node.js，Release 版原生禁用 DevTools 防作弊，支持客户端一键热更新与局域网房主/自动发现）
             - **Windows 绿色免安装版**：下载 `fengjing-mahjong-windows-x64-portable.zip` 解压即玩
             - **Android 手机 / 平板**：下载 `fengjing-mahjong-android.apk` 安装（与 Windows 客户端同 Wi-Fi 下双向局域网互通，支持应用内一键热更新）
-            - **客户端自动热更新清单**：`latest.json` 与 `hot-update-bundle.zip` 供已安装的 v2.2.0+ 客户端自动检测与免重装热更新使用
+            - **客户端自动热更新清单**：`latest.json` 与 `hot-update-bundle.zip` 供已安装的 v2.3.0+ 客户端自动检测与免重装热更新使用（v2.2.x 旧版会自动提示下载 v2.3.0 新安装包以启用原生语音聊天）
           files: |
             dist-all/fengjing-mahjong-windows-x64-setup.exe
             dist-all/fengjing-mahjong-windows-x64-portable.zip

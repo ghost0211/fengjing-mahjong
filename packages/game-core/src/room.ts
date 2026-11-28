@@ -1,13 +1,20 @@
 import {
+  DEFAULT_ASKING_TIMEOUT_SEC,
+  DEFAULT_DISCARD_TIMEOUT_SEC,
   SEAT_DEFAULT_BOT_NAMES,
   VOICE_IDS,
   generateRandomBotPersonality,
+  isValidAskingTimeoutSec,
+  isValidDiscardTimeoutSec,
   voiceIdToGender,
+  type AskingTimeoutSec,
   type BotArchetype,
   type BotLevel,
   type BotPersonalityProfile,
+  type DiscardTimeoutSec,
   type GameAction,
   type Gender,
+  type PauseInfo,
   type PlayerView,
   type RoomSeatInfo,
   type RoomStateView,
@@ -114,11 +121,16 @@ export class MahjongRoom {
   private voteTimer: ReturnType<typeof setTimeout> | null = null;
   /** 开局掷骰子+发牌+翻百搭仪式结束时间戳（ms），避免庄家机器人抢跑出牌；人类庄家出牌后立即清零绝不误卡下家 */
   private openingGraceUntil = 0;
+  /** 多人真人模式暂停态与暂停时冻结的倒计时余量 */
+  private pausedBy: PauseInfo | null = null;
+  private pausedTurnRemainingMs: number | null = null;
 
   private readonly botDelayMs: number;
   private readonly botDelayJitterMs: number;
-  private readonly discardTimeoutMs: number;
-  private readonly askingTimeoutMs: number;
+  private discardTimeoutMs: number;
+  private askingTimeoutMs: number;
+  private discardTimeoutSec: DiscardTimeoutSec;
+  private askingTimeoutSec: AskingTimeoutSec;
   private readonly disconnectGraceMs: number;
   private readonly voteTimeoutMs: number;
   private readonly historySink?: RoomHistorySink;
@@ -140,8 +152,16 @@ export class MahjongRoom {
     this.botDelayMs = options.botDelayMs ?? 750;
     this.botDelayJitterMs =
       options.botDelayJitterMs ?? (this.botDelayMs >= 100 ? 300 : 0);
-    this.discardTimeoutMs = options.discardTimeoutMs ?? 25_000;
-    this.askingTimeoutMs = options.askingTimeoutMs ?? 12_000;
+    this.discardTimeoutSec = DEFAULT_DISCARD_TIMEOUT_SEC;
+    this.askingTimeoutSec = DEFAULT_ASKING_TIMEOUT_SEC;
+    this.discardTimeoutMs = options.discardTimeoutMs ?? this.discardTimeoutSec * 1000;
+    this.askingTimeoutMs = options.askingTimeoutMs ?? this.askingTimeoutSec * 1000;
+    if (options.discardTimeoutMs && isValidDiscardTimeoutSec(Math.round(options.discardTimeoutMs / 1000))) {
+      this.discardTimeoutSec = Math.round(options.discardTimeoutMs / 1000) as DiscardTimeoutSec;
+    }
+    if (options.askingTimeoutMs && isValidAskingTimeoutSec(Math.round(options.askingTimeoutMs / 1000))) {
+      this.askingTimeoutSec = Math.round(options.askingTimeoutMs / 1000) as AskingTimeoutSec;
+    }
     this.disconnectGraceMs = options.disconnectGraceMs ?? 20_000;
     this.voteTimeoutMs = options.voteTimeoutMs ?? 20_000;
     this.historySink = options.historySink;
@@ -336,8 +356,8 @@ export class MahjongRoom {
         if (this.disposed || slot.isOnline) return;
         if (this.status === 'WAITING') {
           this.removeHumanFromWaiting(slot);
-        } else if (this.engine) {
-          // 对局中掉线超时自动开启托管，不卡死其他玩家
+        } else if (this.engine && !this.isMultiplayerHumanRoom()) {
+          // 仅单人离线局掉线可切换托管；多人真人局绝不开启 AI 托管（避免不公平优势），改由倒计时超时随机出牌兜底
           slot.autoBot = true;
           this.engine.players[slot.seat].autoBot = true;
           this.broadcastGameState();
@@ -358,13 +378,18 @@ export class MahjongRoom {
       return;
     }
 
-    // 对局中主动离开：若只剩机器人或无人在线，直接结束清理；否则交由机器人接管该座继续完赛
+    // 对局中主动离开：若无人在线，直接结束清理；多人真人局不开 AI 托管，由倒计时超时随机扔牌维持流畅
     slot.socket = null;
     slot.isOnline = false;
-    slot.autoBot = true;
+    const allowBotTakeover = !this.isMultiplayerHumanRoom();
+    if (allowBotTakeover) {
+      slot.autoBot = true;
+    }
     if (this.engine) {
       this.engine.players[slot.seat].isOnline = false;
-      this.engine.players[slot.seat].autoBot = true;
+      if (allowBotTakeover) {
+        this.engine.players[slot.seat].autoBot = true;
+      }
     }
 
     if (!this.hasOnlineHumans()) {
@@ -544,13 +569,114 @@ export class MahjongRoom {
     if (this.engine) this.broadcastGameState();
   }
 
+  setTurnTimers(
+    actorSeat: Seat,
+    opts: { discardTimeoutSec?: DiscardTimeoutSec; askingTimeoutSec?: AskingTimeoutSec },
+  ): void {
+    if (this.status !== 'WAITING') {
+      throw new RuleError('ROOM_IN_GAME', '对局开始后不可修改决策倒计时');
+    }
+    if (actorSeat !== this.hostSeat) {
+      throw new RuleError('HOST_ONLY', '仅房主可调整决策倒计时');
+    }
+    if (opts.discardTimeoutSec !== undefined) {
+      if (!isValidDiscardTimeoutSec(opts.discardTimeoutSec)) {
+        throw new RuleError('INVALID_TIMER', '出牌限时仅支持 10 / 15 / 20 秒');
+      }
+      this.discardTimeoutSec = opts.discardTimeoutSec;
+      this.discardTimeoutMs = opts.discardTimeoutSec * 1000;
+    }
+    if (opts.askingTimeoutSec !== undefined) {
+      if (!isValidAskingTimeoutSec(opts.askingTimeoutSec)) {
+        throw new RuleError('INVALID_TIMER', '事件决策限时仅支持 5 / 7 / 10 秒');
+      }
+      this.askingTimeoutSec = opts.askingTimeoutSec;
+      this.askingTimeoutMs = opts.askingTimeoutSec * 1000;
+    }
+    this.broadcastRoomState();
+  }
+
+  private isMultiplayerHumanRoom(): boolean {
+    let humans = 0;
+    for (const s of this.seats) {
+      if (!s.isBot && s.playerId !== null) humans++;
+    }
+    return humans >= 2;
+  }
+
   setAutoBot(actorSeat: Seat, enabled: boolean): void {
+    // 非纯人机单机模式（>= 2 位真人）全面禁止 AI 托管，防止借机器人代打获得不公平优势
+    if (enabled && this.isMultiplayerHumanRoom()) {
+      throw new RuleError('AUTO_BOT_FORBIDDEN_MULTIPLAYER', '多人真人对局禁止开启托管');
+    }
     const slot = this.seats[actorSeat];
     slot.autoBot = enabled;
     if (this.engine) {
       this.engine.players[actorSeat].autoBot = enabled;
       this.broadcastGameState();
       if (enabled) this.scheduleBotIfNeeded();
+    }
+  }
+
+  setPaused(actorSeat: Seat, paused: boolean): void {
+    if (!this.engine || this.engine.phase === 'FINISHED') {
+      throw new RuleError('GAME_NOT_ACTIVE', '当前对局未在进行中');
+    }
+    if (!this.isMultiplayerHumanRoom()) {
+      throw new RuleError('PAUSE_MULTIPLAYER_ONLY', '仅多人真人对局支持暂停');
+    }
+    if (paused) {
+      if (this.pausedBy !== null) return;
+      this.pausedTurnRemainingMs =
+        this.turnDeadlineAt !== null ? Math.max(1000, this.turnDeadlineAt - Date.now()) : null;
+      this.clearBotTimer();
+      this.clearTurnTimer();
+      this.pausedBy = {
+        seat: actorSeat,
+        name: this.seats[actorSeat].name || `玩家${actorSeat + 1}`,
+        pausedAt: Date.now(),
+      };
+      this.broadcastGameState();
+      return;
+    }
+
+    // 暂停后牌桌内任意真人玩家均可点击继续恢复对局
+    if (this.pausedBy === null) return;
+    const savedRemaining = this.pausedTurnRemainingMs;
+    this.pausedBy = null;
+    this.pausedTurnRemainingMs = null;
+    this.scheduleTurnTimerIfNeeded(savedRemaining ?? undefined);
+    this.broadcastGameState();
+    this.scheduleBotIfNeeded();
+  }
+
+  relayVoiceFrame(actorSeat: Seat, seq: number, sampleRate: number, data: string): void {
+    if (!this.isMultiplayerHumanRoom() && !this.hasOnlineHumans()) return;
+    if (!data || data.length > 6000) return;
+    const msg: ServerMessage = {
+      type: 'VOICE_FRAME',
+      fromSeat: actorSeat,
+      seq,
+      sampleRate,
+      data,
+    };
+    for (const s of this.seats) {
+      if (s.seat !== actorSeat && !s.isBot && s.socket) {
+        sendMsg(s.socket, msg);
+      }
+    }
+  }
+
+  relayVoiceState(actorSeat: Seat, talking: boolean): void {
+    const msg: ServerMessage = {
+      type: 'VOICE_STATE',
+      fromSeat: actorSeat,
+      talking,
+    };
+    for (const s of this.seats) {
+      if (s.seat !== actorSeat && !s.isBot && s.socket) {
+        sendMsg(s.socket, msg);
+      }
     }
   }
 
@@ -616,6 +742,8 @@ export class MahjongRoom {
   private beginRound(seed?: number): void {
     this.clearAllTimers();
     this.voteDissolve = null;
+    this.pausedBy = null;
+    this.pausedTurnRemainingMs = null;
     this.status = 'IN_GAME';
 
     const seedInfos = this.seats.map((s) => ({
@@ -634,10 +762,12 @@ export class MahjongRoom {
       roundNumber: this.roundNumber,
       seed,
     });
+    const isMulti = this.isMultiplayerHumanRoom();
     for (const s of this.seats) {
+      if (isMulti) s.autoBot = false;
       this.engine.players[s.seat].autoBot = s.autoBot;
     }
-    this.openingGraceUntil = this.botDelayMs >= 100 ? Date.now() + 4850 : 0;
+    this.openingGraceUntil = this.botDelayMs >= 100 ? Date.now() + 4250 : 0;
 
     this.broadcastRoomState();
     this.afterStateAdvanced();
@@ -647,6 +777,9 @@ export class MahjongRoom {
   handleGameAction(actorSeat: Seat, action: GameAction): void {
     if (!this.engine) {
       throw new RuleError('GAME_NOT_ACTIVE', '对局尚未开始');
+    }
+    if (this.pausedBy !== null) {
+      throw new RuleError('GAME_PAUSED', '对局已暂停，请先点击继续对局');
     }
     applyGameAction(this.engine, actorSeat, action);
     // 人类玩家已提交本局首个有效操作，说明客户端开局发牌仪式已结束，立刻解除开局缓冲避免误卡下家机器人
@@ -711,6 +844,8 @@ export class MahjongRoom {
   private dissolveBackToWaiting(reason: string): void {
     this.clearAllTimers();
     this.voteDissolve = null;
+    this.pausedBy = null;
+    this.pausedTurnRemainingMs = null;
     this.engine = null;
     this.status = 'WAITING';
     for (const s of this.seats) {
@@ -766,23 +901,35 @@ export class MahjongRoom {
     return humans <= 1;
   }
 
-  private scheduleTurnTimerIfNeeded(): void {
+  private scheduleTurnTimerIfNeeded(overrideTimeoutMs?: number): void {
     if (!this.engine || this.engine.phase === 'FINISHED') return;
+    if (this.pausedBy !== null) return;
     // 单人离线局不开启倒计时催促，多人联机才启用限时
     if (this.isPureSingleHumanOffline()) return;
 
-    const timeoutMs =
-      this.engine.phase === 'ASKING' ? this.askingTimeoutMs : this.discardTimeoutMs;
-    if (timeoutMs <= 0) return;
+    const baseTimeoutMs =
+      overrideTimeoutMs !== undefined
+        ? overrideTimeoutMs
+        : this.engine.phase === 'ASKING'
+          ? this.askingTimeoutMs
+          : this.discardTimeoutMs;
+    if (baseTimeoutMs <= 0) return;
 
     // 如果当前只剩机器人待行动，无需开启人类倒计时
     if (!this.hasPendingHumanAction()) return;
+
+    // 首轮人类坐庄时补齐开局掷骰发牌仪式耗时，确保玩家拿到完整倒计时
+    const introExtraMs =
+      overrideTimeoutMs === undefined && this.openingGraceUntil > 0
+        ? Math.max(0, this.openingGraceUntil - Date.now())
+        : 0;
+    const timeoutMs = baseTimeoutMs + introExtraMs;
 
     this.turnDeadlineAt = Date.now() + timeoutMs;
     this.turnTimer = setTimeout(() => {
       this.turnTimer = null;
       this.turnDeadlineAt = null;
-      if (this.disposed || !this.engine || this.engine.phase === 'FINISHED') return;
+      if (this.disposed || this.pausedBy !== null || !this.engine || this.engine.phase === 'FINISHED') return;
       if (applyTimeoutFallback(this.engine)) {
         this.afterStateAdvanced();
       }
@@ -830,7 +977,7 @@ export class MahjongRoom {
   }
 
   private scheduleBotIfNeeded(): void {
-    if (this.disposed || !this.engine || this.engine.phase === 'FINISHED') return;
+    if (this.disposed || this.pausedBy !== null || !this.engine || this.engine.phase === 'FINISHED') return;
     const botSeat = this.findNextBotActionSeat();
     if (botSeat === null) return;
 
@@ -908,6 +1055,8 @@ export class MahjongRoom {
       mySeat: viewerSeat,
       roundNumber: this.roundNumber,
       botLevel: this.botLevel,
+      discardTimeoutSec: this.discardTimeoutSec,
+      askingTimeoutSec: this.askingTimeoutSec,
       debugMode: this.debugMode,
       seats,
     };
@@ -918,11 +1067,16 @@ export class MahjongRoom {
       throw new Error('Engine not initialized');
     }
     const remainingMs =
-      this.turnDeadlineAt !== null ? Math.max(0, this.turnDeadlineAt - Date.now()) : null;
+      this.pausedBy !== null
+        ? this.pausedTurnRemainingMs
+        : this.turnDeadlineAt !== null
+          ? Math.max(0, this.turnDeadlineAt - Date.now())
+          : null;
     return getPlayerView(this.engine, viewerSeat, {
       roomId: this.roomId,
       botLevel: this.botLevel,
       remainingMs,
+      pausedBy: this.pausedBy ? { ...this.pausedBy } : null,
       voteDissolve: this.voteDissolve ? { ...this.voteDissolve, agreedSeats: [...this.voteDissolve.agreedSeats] } : null,
       debugOpenHands: this.debugOpenHands,
     });

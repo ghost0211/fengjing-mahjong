@@ -25,12 +25,20 @@ import {
 } from '../net/androidLan.js';
 import { LocalWorkerTransport } from '../net/localTransport.js';
 import {
+  P2pHostManager,
+  WebRtcGuestTransport,
+  createManualGuestAnswer,
+  isWebRtcSupported,
+  type P2pHostStatus,
+} from '../net/p2pTransport.js';
+import {
   WsGameTransport,
   httpBaseToWsUrl,
   type ConnectionStatus,
   type GameTransport,
 } from '../net/wsClient.js';
-import { audioEngine } from '../utils/audio.js';
+import { audioEngine, resolveWinAnnouncement } from '../utils/audio.js';
+import { VoiceChatEngine, type VoiceMicMode } from '../utils/voiceChat.js';
 import {
   appendLocalRecord,
   clearLocalRecords,
@@ -40,7 +48,7 @@ import {
   type UserSettings,
 } from '../utils/storage.js';
 
-export type SessionMode = 'offline' | 'lan-host' | 'remote';
+export type SessionMode = 'offline' | 'lan-host' | 'p2p-host' | 'p2p-guest' | 'remote';
 
 export interface ActiveLanHostInfo {
   port: number;
@@ -55,6 +63,17 @@ export interface ServerLanInfo {
   ips: string[];
 }
 
+export interface VoiceChatController {
+  micMode: VoiceMicMode;
+  pttPressed: boolean;
+  localTalking: boolean;
+  mutedSeats: Seat[];
+  speakingSeats: Seat[];
+  setMicMode: (mode: VoiceMicMode) => Promise<void>;
+  setPttPressed: (pressed: boolean) => void;
+  toggleMuteSeat: (seat: Seat) => void;
+}
+
 export function useGameClient() {
   const [settings, setSettingsState] = useState<UserSettings>(() => loadSettings());
   const [sessionMode, setSessionMode] = useState<SessionMode>('offline');
@@ -65,10 +84,20 @@ export function useGameClient() {
   const [records, setRecords] = useState<LocalRecordEntry[]>(() => loadLocalRecords());
   const [discoveredHosts, setDiscoveredHosts] = useState<DiscoveredLanHost[]>([]);
   const [lanHostInfo, setLanHostInfo] = useState<ActiveLanHostInfo | null>(null);
+  const [p2pHostStatus, setP2pHostStatus] = useState<P2pHostStatus | null>(null);
   const [serverLanInfo, setServerLanInfo] = useState<ServerLanInfo | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [voiceMicMode, setVoiceMicModeState] = useState<VoiceMicMode>('off');
+  const [voicePttPressed, setVoicePttPressedState] = useState(false);
+  const [localTalking, setLocalTalking] = useState(false);
+  const [mutedVoiceSeats, setMutedVoiceSeats] = useState<Seat[]>([]);
+  const [speakingSeats, setSpeakingSeats] = useState<Seat[]>([]);
 
   const transportRef = useRef<GameTransport | null>(null);
+  const p2pHostRef = useRef<P2pHostManager | null>(null);
+  const p2pStartedRoomRef = useRef<string | null>(null);
+  const voiceEngineRef = useRef<VoiceChatEngine | null>(null);
+  const speakingTimersRef = useRef<Map<Seat, ReturnType<typeof setTimeout>>>(new Map());
   const sessionRef = useRef<{ roomId: string; playerId: string; seat: Seat } | null>(null);
   const pendingSendRef = useRef<ClientMessage | null>(null);
   const lastEventSeqRef = useRef<number>(0);
@@ -84,6 +113,74 @@ export function useGameClient() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast(null), 2800);
   }, []);
+
+  const markSeatSpeaking = useCallback((seat: Seat, active: boolean) => {
+    const timers = speakingTimersRef.current;
+    const prev = timers.get(seat);
+    if (prev) {
+      clearTimeout(prev);
+      timers.delete(seat);
+    }
+    if (!active) {
+      setSpeakingSeats((list) => list.filter((s) => s !== seat));
+      return;
+    }
+    setSpeakingSeats((list) => (list.includes(seat) ? list : [...list, seat]));
+    const t = setTimeout(() => {
+      timers.delete(seat);
+      setSpeakingSeats((list) => list.filter((s) => s !== seat));
+    }, 520);
+    timers.set(seat, t);
+  }, []);
+
+  const ensureVoiceEngine = useCallback(() => {
+    if (!voiceEngineRef.current) {
+      voiceEngineRef.current = new VoiceChatEngine({
+        onSendFrame: (seq, sampleRate, data) => {
+          transportRef.current?.send({ type: 'VOICE_FRAME', seq, sampleRate, data });
+        },
+        onSendTalking: (talking) => {
+          transportRef.current?.send({ type: 'VOICE_STATE', talking });
+        },
+        onLocalTalkingChange: (talking) => {
+          setLocalTalking(talking);
+        },
+        onError: (msg) => {
+          showToast(msg);
+        },
+      });
+    }
+    return voiceEngineRef.current;
+  }, [showToast]);
+
+  const setVoiceMicMode = useCallback(
+    async (mode: VoiceMicMode) => {
+      const engine = ensureVoiceEngine();
+      const actual = await engine.setMode(mode);
+      setVoiceMicModeState(actual);
+      if (actual !== 'ptt') setVoicePttPressedState(false);
+    },
+    [ensureVoiceEngine],
+  );
+
+  const setVoicePttPressed = useCallback(
+    (pressed: boolean) => {
+      setVoicePttPressedState(pressed);
+      ensureVoiceEngine().setPttPressed(pressed);
+    },
+    [ensureVoiceEngine],
+  );
+
+  const toggleMuteVoiceSeat = useCallback(
+    (seat: Seat) => {
+      const engine = ensureVoiceEngine();
+      const nextMuted = !engine.isSeatMuted(seat);
+      engine.setSeatMuted(seat, nextMuted);
+      setMutedVoiceSeats(engine.getMutedSeats());
+      if (nextMuted) markSeatSpeaking(seat, false);
+    },
+    [ensureVoiceEngine, markSeatSpeaking],
+  );
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
     setSettingsState((prev) => {
@@ -181,16 +278,8 @@ export function useGameClient() {
           const s = view.settlement;
           const isLezi = Boolean(s?.isLezi);
           audioEngine.playWinFanfare(isLezi);
-          const fanKeys = new Set(s?.fanItems.map((f) => f.key) ?? []);
-          if (fanKeys.has('TianHu')) {
-            audioEngine.playActionVoice(voice, 'tianhu');
-          } else if (fanKeys.has('DiHu')) {
-            audioEngine.playActionVoice(voice, 'dihu');
-          } else if (isLezi) {
-            audioEngine.playActionVoice(voice, 'lezi');
-          } else {
-            audioEngine.playActionVoice(voice, 'zimo');
-          }
+          const { voiceKey } = resolveWinAnnouncement(s);
+          audioEngine.playActionVoice(voice, voiceKey);
           triggerHaptic(55);
           break;
         }
@@ -220,6 +309,14 @@ export function useGameClient() {
             playerId: msg.playerId,
             seat: msg.seat,
           };
+          if (
+            sessionModeRef.current === 'p2p-host' &&
+            p2pHostRef.current &&
+            p2pStartedRoomRef.current !== msg.roomId
+          ) {
+            p2pStartedRoomRef.current = msg.roomId;
+            void p2pHostRef.current.start(msg.roomId, settingsRef.current.playerName);
+          }
           break;
         case 'ROOM_STATE':
           setRoomState(msg.room);
@@ -270,6 +367,20 @@ export function useGameClient() {
         case 'ROOMS_LIST':
           setRoomsList(msg.rooms);
           break;
+        case 'VOICE_FRAME': {
+          const played = ensureVoiceEngine().playRemoteFrame(
+            msg.fromSeat,
+            msg.sampleRate,
+            msg.data,
+          );
+          if (played) markSeatSpeaking(msg.fromSeat, true);
+          break;
+        }
+        case 'VOICE_STATE':
+          if (!ensureVoiceEngine().isSeatMuted(msg.fromSeat)) {
+            markSeatSpeaking(msg.fromSeat, msg.talking);
+          }
+          break;
         case 'ROOM_LEFT':
           sessionRef.current = null;
           setRoomState(null);
@@ -285,10 +396,25 @@ export function useGameClient() {
           break;
       }
     },
-    [handleGameEventSound, showToast],
+    [ensureVoiceEngine, handleGameEventSound, markSeatSpeaking, showToast],
   );
 
   const teardownTransport = useCallback(() => {
+    if (voiceEngineRef.current) {
+      void voiceEngineRef.current.setMode('off');
+    }
+    setVoiceMicModeState('off');
+    setVoicePttPressedState(false);
+    setLocalTalking(false);
+    for (const t of speakingTimersRef.current.values()) clearTimeout(t);
+    speakingTimersRef.current.clear();
+    setSpeakingSeats([]);
+    if (p2pHostRef.current) {
+      p2pHostRef.current.dispose();
+      p2pHostRef.current = null;
+    }
+    p2pStartedRoomRef.current = null;
+    setP2pHostStatus(null);
     if (transportRef.current) {
       transportRef.current.dispose();
       transportRef.current = null;
@@ -426,6 +552,153 @@ export function useGameClient() {
     });
   }, [mountTransport, showToast]);
 
+  // 2b. 启动互联网 P2P 纯客户端房主（免云服务器，房主本机运行权威逻辑，支持 6 位房号自动互联 + 微信离线口令直连）
+  const startP2pHostRoom = useCallback(async () => {
+    audioEngine.unlock();
+    if (!isWebRtcSupported()) {
+      showToast('当前环境不支持 WebRTC 互联网直连');
+      return;
+    }
+    const s = settingsRef.current;
+
+    // 在安卓/Windows 原生端顺带启动本地局域网保活桥，既可防安卓切微信被杀进程，也可同时接入同 Wi-Fi 亲友
+    let bridgeUrl: string | undefined;
+    if (isNativeLanHostSupported()) {
+      const started = await startNativeLanHost(3002, s.playerName).catch(() => ({
+        ok: false as const,
+        port: 3002,
+        primaryIp: '',
+        ips: [] as string[],
+        hostToken: '',
+      }));
+      if (started.ok) {
+        bridgeUrl = buildLanHostBridgeWsUrl(started.port, started.hostToken);
+        setLanHostInfo({
+          port: started.port,
+          primaryIp: started.primaryIp,
+          ips: started.ips,
+          peerCount: 0,
+          bridgeConnected: false,
+        });
+      }
+    }
+
+    const transport = new LocalWorkerTransport(
+      {
+        onRoomsChanged: (rooms) => setRoomsList(rooms),
+        onLanBridgeStatus: (st) => {
+          setLanHostInfo((prev) =>
+            prev ? { ...prev, bridgeConnected: st.connected, peerCount: st.peerCount } : prev,
+          );
+        },
+      },
+      bridgeUrl,
+    );
+
+    const mgr = new P2pHostManager(
+      transport,
+      {
+        customBrokerUrl: s.p2pSignalingUrl,
+        customIceConfig: s.p2pIceServers,
+      },
+      (st) => setP2pHostStatus(st),
+    );
+
+    mountTransport(transport, 'p2p-host', {
+      type: 'CREATE_ROOM',
+      playerName: s.playerName,
+      gender: s.gender,
+      voiceId: s.voiceId,
+      fillBots: false,
+      autoStart: false,
+      botLevel: s.botLevel,
+    });
+
+    p2pHostRef.current = mgr;
+    if (sessionRef.current?.roomId && p2pStartedRoomRef.current !== sessionRef.current.roomId) {
+      p2pStartedRoomRef.current = sessionRef.current.roomId;
+      void mgr.start(sessionRef.current.roomId, s.playerName);
+    }
+    showToast('互联网 P2P 房主已开启，正在连接信令节点…');
+  }, [mountTransport, showToast]);
+
+  // 2c. 通过 6 位房间号加入互联网 P2P 房主牌桌（免云服务器）
+  const joinP2pRoom = useCallback(
+    (roomId: string) => {
+      audioEngine.unlock();
+      const cleanCode = roomId.replace(/\D/g, '').slice(0, 6);
+      if (cleanCode.length !== 6) {
+        showToast('请输入完整的 6 位房间号');
+        return;
+      }
+      if (!isWebRtcSupported()) {
+        showToast('当前环境不支持 WebRTC 互联网直连');
+        return;
+      }
+      stopNativeLanHost();
+      setLanHostInfo(null);
+      const s = settingsRef.current;
+      const transport = new WebRtcGuestTransport(
+        cleanCode,
+        s.playerName,
+        {
+          customBrokerUrl: s.p2pSignalingUrl,
+          customIceConfig: s.p2pIceServers,
+        },
+        showToast,
+      );
+      mountTransport(transport, 'p2p-guest', {
+        type: 'JOIN_ROOM',
+        roomId: cleanCode,
+        playerName: s.playerName,
+        gender: s.gender,
+        voiceId: s.voiceId,
+      });
+      showToast(`正在 P2P 直连房间 ${cleanCode}…`);
+    },
+    [mountTransport, showToast],
+  );
+
+  // 2d. 房主生成/核验「真·零云微信离线口令」
+  const createManualP2pInvite = useCallback(async () => {
+    const mgr = p2pHostRef.current;
+    if (!mgr) throw new Error('仅互联网 P2P 房主可生成离线口令');
+    return mgr.createManualInvite();
+  }, []);
+
+  const acceptManualP2pAnswer = useCallback(
+    async (inviteId: string, answerCode: string) => {
+      const mgr = p2pHostRef.current;
+      if (!mgr) throw new Error('房主连接未就绪');
+      await mgr.acceptManualAnswer(inviteId, answerCode);
+      showToast('已接受应答口令，正在建立 P2P 直连…');
+    },
+    [showToast],
+  );
+
+  // 2e. 牌友粘贴房主离线邀请口令，生成应答口令并等待房主放行入座
+  const beginManualP2pJoin = useCallback(
+    async (offerCode: string): Promise<{ roomId: string; answerCode: string }> => {
+      audioEngine.unlock();
+      stopNativeLanHost();
+      setLanHostInfo(null);
+      const s = settingsRef.current;
+      const { roomId, answerCode, transport } = await createManualGuestAnswer(offerCode, {
+        customBrokerUrl: s.p2pSignalingUrl,
+        customIceConfig: s.p2pIceServers,
+      });
+      mountTransport(transport, 'p2p-guest', {
+        type: 'JOIN_ROOM',
+        roomId,
+        playerName: s.playerName,
+        gender: s.gender,
+        voiceId: s.voiceId,
+      });
+      return { roomId, answerCode };
+    },
+    [mountTransport],
+  );
+
   // 3. 加入远端 / 局域网房间
   const joinRemoteRoom = useCallback(
     (httpBase: string, roomId: string) => {
@@ -470,7 +743,7 @@ export function useGameClient() {
     if (transportRef.current) {
       transportRef.current.send({ type: 'LEAVE_ROOM' });
     }
-    if (sessionModeRef.current === 'lan-host') {
+    if (sessionModeRef.current === 'lan-host' || sessionModeRef.current === 'p2p-host') {
       stopNativeLanHost();
       setLanHostInfo(null);
     }
@@ -527,6 +800,8 @@ export function useGameClient() {
   // 页面卸载清理
   useEffect(() => {
     return () => {
+      voiceEngineRef.current?.dispose();
+      voiceEngineRef.current = null;
       teardownTransport();
       stopNativeLanHost();
     };
@@ -557,6 +832,17 @@ export function useGameClient() {
     showToast('本地战绩已清空');
   }, [showToast]);
 
+  const voiceChat: VoiceChatController = {
+    micMode: voiceMicMode,
+    pttPressed: voicePttPressed,
+    localTalking,
+    mutedSeats: mutedVoiceSeats,
+    speakingSeats,
+    setMicMode: setVoiceMicMode,
+    setPttPressed: setVoicePttPressed,
+    toggleMuteSeat: toggleMuteVoiceSeat,
+  };
+
   return {
     settings,
     updateSettings,
@@ -569,12 +855,19 @@ export function useGameClient() {
     wipeRecords,
     discoveredHosts,
     lanHostInfo,
+    p2pHostStatus,
     serverLanInfo,
     activeShareUrl,
+    voiceChat,
     toast,
     showToast,
     startOfflineSolo,
     startLanHostRoom,
+    startP2pHostRoom,
+    joinP2pRoom,
+    createManualP2pInvite,
+    acceptManualP2pAnswer,
+    beginManualP2pJoin,
     joinRemoteRoom,
     connectToServerLobby,
     leaveRoomAndReset,

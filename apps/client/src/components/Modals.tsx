@@ -160,12 +160,12 @@ export const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
         <section>
           <h4>三、番型倍率（连乘 · 勒子 16 封顶）</h4>
           <div className="fan-table">
-            <div><span>字一色（全字牌/百搭，不限结构）</span><strong>×16（勒子）</strong></div>
+            <div><span>全风向 / 字一色（全字牌或百搭，不限结构）</span><strong>×16（勒子）</strong></div>
             <div><span>天胡 / 地胡 / 抢杠胡</span><strong>×16（勒子）</strong></div>
             <div><span>清一色（单门数牌 + 可含百搭）</span><strong>×8</strong></div>
-            <div><span>大吊车 / 单吊（4 副露单张胡，含百搭同清一色）</span><strong>×8</strong></div>
             <div><span>三百搭（手牌集齐 3 张百搭）</span><strong>×8</strong></div>
-            <div><span>碰碰胡（非大吊车全刻子）</span><strong>×4</strong></div>
+            <div><span>碰碰胡（全刻子 / 杠 + 将）</span><strong>×4</strong></div>
+            <div><span>大吊车 / 单吊（4 副露单张胡，必叠碰碰胡 ×4 合 ×8）</span><strong>×2</strong></div>
             <div><span>无百搭（硬胡） / 杠上开花</span><strong>×2</strong></div>
             <div><span>普通有百搭自摸</span><strong>×1</strong></div>
           </div>
@@ -320,7 +320,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="field-label">
           <div className="field-label-row">
-            <span>我的报牌语音（6 套原创声线 · 点击即试听，3 位机器人自动随机分配不同语音）</span>
+            <span>我的报牌语音（7 套声线含地道沪语 · 点击即试听，同桌自动随机分配不同语音）</span>
             <button
               type="button"
               className="btn btn-xs btn-ghost"
@@ -454,7 +454,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <label className="field-label">
-          <span>默认联机服务器地址（可选，留空自动检测）</span>
+          <span>默认局域网 / 服务器地址（可选，留空自动检测）</span>
           <input
             className="input-box"
             placeholder="例如 http://192.168.1.8:3002"
@@ -462,6 +462,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onChange={(e) => onUpdate({ serverUrl: e.target.value })}
           />
         </label>
+
+        <details className="p2p-advanced-details">
+          <summary>🌐 互联网 P2P 节点高级配置（选填，留空自动使用内置国内节点）</summary>
+          <div className="p2p-advanced-body">
+            <label className="field-label">
+              <span>自定义 WSS MQTT 信令地址</span>
+              <input
+                className="input-box"
+                placeholder="例如 wss://broker.emqx.io:8084/mqtt"
+                value={settings.p2pSignalingUrl}
+                onChange={(e) => onUpdate({ p2pSignalingUrl: e.target.value })}
+              />
+            </label>
+            <label className="field-label">
+              <span>自定义 STUN / TURN 中继（解决双 4G/5G 对称 NAT，格式 turn:host:3478|账号|密码）</span>
+              <textarea
+                className="input-box p2p-code-textarea"
+                rows={2}
+                placeholder="可选，多条换行分隔，留空默认使用小米/腾讯/B站国内 STUN"
+                value={settings.p2pIceServers}
+                onChange={(e) => onUpdate({ p2pIceServers: e.target.value })}
+              />
+            </label>
+          </div>
+        </details>
 
         <div className="field-label update-settings-box">
           <div className="field-label-row">

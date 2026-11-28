@@ -5,7 +5,7 @@
  * - 支持 SHA-256 完整性校验、原子目录覆写热更新，以及原生大版本安装包引导更新
  */
 
-export const APP_BUILD_VERSION = '2.2.1';
+export const APP_BUILD_VERSION = '2.3.0';
 export const DEFAULT_RELEASE_REPO = 'ghost0211/fengjing-mahjong';
 export const DEFAULT_MANIFEST_URL = `https://github.com/${DEFAULT_RELEASE_REPO}/releases/latest/download/latest.json`;
 export const FALLBACK_GITHUB_API_URL = `https://api.github.com/repos/${DEFAULT_RELEASE_REPO}/releases/latest`;

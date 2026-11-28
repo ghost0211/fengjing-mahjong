@@ -11,6 +11,9 @@ export type HostWorkerCommand =
   | { type: 'RESET_ROOMS' }
   | { type: 'LAN_BRIDGE_ATTACH'; url: string }
   | { type: 'LAN_BRIDGE_DETACH' }
+  | { type: 'EXT_PEER_OPEN'; peerId: string }
+  | { type: 'EXT_PEER_MSG'; peerId: string; payload: string }
+  | { type: 'EXT_PEER_CLOSE'; peerId: string }
   | { type: 'DISPOSE' };
 
 export type HostWorkerEvent =
@@ -18,7 +21,9 @@ export type HostWorkerEvent =
   | { type: 'LOCAL_MSG'; msg: ServerMessage }
   | { type: 'ROOMS_CHANGED'; rooms: RoomSummary[] }
   | { type: 'ROUND_RECORDED'; event: LocalRoundRecordedEvent }
-  | { type: 'LAN_BRIDGE_STATUS'; connected: boolean; peerCount: number; error?: string };
+  | { type: 'LAN_BRIDGE_STATUS'; connected: boolean; peerCount: number; error?: string }
+  | { type: 'EXT_PEER_SEND'; peerId: string; payload: string }
+  | { type: 'EXT_PEER_KICK'; peerId: string; code?: number; reason?: string };
 
 interface NativeBridgeInbound {
   type: 'PEER_OPEN' | 'PEER_MSG' | 'PEER_CLOSE';
@@ -175,6 +180,15 @@ export function createHostRuntime(emit: (ev: HostWorkerEvent) => void): {
   let controller: LocalHostController | null = null;
   let lanBridge: LanBridgeClient | null = null;
   let localOpen = false;
+  const externalPeers = new Map<string, { readyState: number; socket: PeerSocketLike }>();
+
+  const disconnectAllExternalPeers = () => {
+    for (const [peerId, holder] of externalPeers) {
+      holder.readyState = 3;
+      controller?.disconnectPeer(peerId);
+    }
+    externalPeers.clear();
+  };
 
   const ensureInitialized = () => {
     if (controller) return;
@@ -236,8 +250,53 @@ export function createHostRuntime(emit: (ev: HostWorkerEvent) => void): {
         case 'LAN_BRIDGE_DETACH':
           lanBridge?.detach();
           break;
+        case 'EXT_PEER_OPEN': {
+          ensureInitialized();
+          const existing = externalPeers.get(cmd.peerId);
+          if (existing) {
+            existing.readyState = 3;
+            controller?.disconnectPeer(cmd.peerId);
+          }
+          const holder: { readyState: number; socket: PeerSocketLike } = {
+            readyState: 1,
+            socket: {
+              get readyState(): number {
+                return holder.readyState;
+              },
+              send: (data: string) => {
+                if (holder.readyState !== 1) return;
+                emit({ type: 'EXT_PEER_SEND', peerId: cmd.peerId, payload: data });
+              },
+              close: (code?: number, reason?: string) => {
+                if (holder.readyState === 3) return;
+                holder.readyState = 3;
+                externalPeers.delete(cmd.peerId);
+                emit({ type: 'EXT_PEER_KICK', peerId: cmd.peerId, code, reason });
+              },
+            } satisfies PeerSocketLike,
+          };
+          externalPeers.set(cmd.peerId, holder);
+          controller?.connectPeer(cmd.peerId, holder.socket);
+          break;
+        }
+        case 'EXT_PEER_MSG':
+          ensureInitialized();
+          if (externalPeers.has(cmd.peerId)) {
+            controller?.handleMessage(cmd.peerId, cmd.payload);
+          }
+          break;
+        case 'EXT_PEER_CLOSE': {
+          const holder = externalPeers.get(cmd.peerId);
+          if (holder) {
+            holder.readyState = 3;
+            externalPeers.delete(cmd.peerId);
+          }
+          controller?.disconnectPeer(cmd.peerId);
+          break;
+        }
         case 'DISPOSE':
           localOpen = false;
+          disconnectAllExternalPeers();
           lanBridge?.detach();
           controller?.dispose();
           controller = null;

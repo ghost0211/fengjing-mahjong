@@ -41,6 +41,8 @@ export interface MahjongScene3DProps {
   skin: TableSkin;
   tileStyle: TileStyle;
   displayHand: Tile[];
+  /** 开局抓牌阶段真实未理牌顺序（抓完后自动理牌为 displayHand） */
+  dealingHand?: Tile[];
   intro: OpeningIntroState;
   selectedIdx: number | null;
   selectedTile: Tile | null;
@@ -199,6 +201,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
   skin,
   tileStyle,
   displayHand,
+  dealingHand,
   intro,
   selectedIdx,
   selectedTile,
@@ -263,6 +266,8 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     baidaMoveAnim: BaidaMoveAnim | null;
     dealFlyAnim: DealFlyAnim | null;
     lastDiceRoundKey: string;
+    baidaFlipStartedRoundKey: string;
+    baidaFlipStartTime: number;
     baidaSeenOnWallRoundKey: string;
     baidaMovedRoundKey: string;
     baidaMoveStartTime: number;
@@ -547,6 +552,8 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       baidaMoveAnim: null as BaidaMoveAnim | null,
       dealFlyAnim: null as DealFlyAnim | null,
       lastDiceRoundKey: '',
+      baidaFlipStartedRoundKey: '',
+      baidaFlipStartTime: 0,
       baidaSeenOnWallRoundKey: '',
       baidaMovedRoundKey: '',
       baidaMoveStartTime: 0,
@@ -1032,12 +1039,12 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       eng.dynamicRoot.add(wt);
     }
 
-    // 原地渲染真实百搭指示牌（开局掷骰/抓牌阶段背面朝上融入 136 张牌墙，翻百搭阶段 180° 空中翻开；
+    // 原地渲染真实百搭指示牌（开局掷骰阶段背面朝上融入 136 张牌墙，掷完骰子开始抓牌的同时立即 180° 空中翻开！
     // 若摸到翻出百搭那个位置还没人胡，自动凌空飞移到最后一张余牌的右侧平放！）
     const roundKey = `${view.roomId}#${view.roundNumber}`;
     const baidaRel = relSeat(baidaWallSeat);
     const { x: bx, z: bz, rotY: bRotY } = getWallSlotWorldPos(baidaRel, baidaStackIdx);
-    const baidaRevealed = intro.stage === 'flip_baida' || intro.stage === 'done';
+    const baidaRevealed = intro.stage !== 'dice';
     const baidaScale = baidaRevealed ? WALL_SCALE * 1.08 : WALL_SCALE;
     const baidaBaseY = bottomUnderBaidaPresent ? TILE_D * WALL_SCALE : 0.01;
     const baidaRelocated =
@@ -1059,24 +1066,41 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     });
     baidaMesh.rotation.y = bRotY;
 
-    if (intro.stage === 'dice' || intro.stage === 'dealing') {
+    if (intro.stage === 'dice') {
       eng.baidaSeenOnWallRoundKey = roundKey;
+      eng.baidaFlipStartedRoundKey = '';
+      eng.baidaFlipStartTime = 0;
       baidaMesh.rotation.z = Math.PI;
       baidaMesh.position.set(bx, baidaBaseY + TILE_D * baidaScale, bz);
       eng.baidaFlipAnim = null;
       eng.baidaMoveAnim = null;
-    } else if (intro.stage === 'flip_baida') {
+    } else if (intro.stage === 'dealing' || intro.stage === 'flip_baida') {
       eng.baidaSeenOnWallRoundKey = roundKey;
-      baidaMesh.rotation.z = Math.PI;
-      baidaMesh.position.set(bx, baidaBaseY + TILE_D * baidaScale, bz);
       eng.baidaMoveAnim = null;
-      eng.baidaFlipAnim = {
-        group: baidaMesh,
-        baseY: baidaBaseY,
-        tileThick: TILE_D * baidaScale,
-        startTime: intro.stageStartedAt,
-        durationMs: 480,
-      };
+      if (eng.baidaFlipStartedRoundKey !== roundKey) {
+        eng.baidaFlipStartedRoundKey = roundKey;
+        eng.baidaFlipStartTime = performance.now();
+      }
+      const flipDurationMs = 480;
+      const flipElapsed = performance.now() - eng.baidaFlipStartTime;
+      if (flipElapsed < flipDurationMs) {
+        const t = Math.max(0, Math.min(1, flipElapsed / flipDurationMs));
+        const ease = 1 - Math.pow(1 - t, 3);
+        const arc = Math.sin(t * Math.PI) * 0.85;
+        baidaMesh.rotation.z = Math.PI * (1 - ease);
+        baidaMesh.position.set(bx, baidaBaseY + TILE_D * baidaScale * (1 - ease) + arc, bz);
+        eng.baidaFlipAnim = {
+          group: baidaMesh,
+          baseY: baidaBaseY,
+          tileThick: TILE_D * baidaScale,
+          startTime: eng.baidaFlipStartTime,
+          durationMs: flipDurationMs,
+        };
+      } else {
+        eng.baidaFlipAnim = null;
+        baidaMesh.rotation.z = 0;
+        baidaMesh.position.set(bx, baidaBaseY, bz);
+      }
     } else if (baidaRelocated) {
       eng.baidaFlipAnim = null;
       baidaMesh.rotation.z = 0;
@@ -1367,10 +1391,11 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     // --- F. 前景本家可交互 3D 立牌手牌 + 同行右侧副露区 ---
     const myData = view.seats[mySeat];
     const myMelds = myData.melds;
+    const activeDealPool = dealingHand && dealingHand.length > 0 ? dealingHand : displayHand;
     const visibleMyHand =
-      intro.stage === 'done' || intro.stage === 'flip_baida'
+      intro.stage === 'done'
         ? displayHand
-        : displayHand.slice(0, Math.min(displayHand.length, introCounts[mySeat]));
+        : activeDealPool.slice(0, Math.min(activeDealPool.length, introCounts[mySeat]));
     const handStep = TILE_W * HAND_SCALE + 0.036;
     const isMyTurn = intro.stage === 'done' && view.phase === 'PLAYING' && view.turn === mySeat;
     const hasDrawnGap =
@@ -1474,7 +1499,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
         cursor += myMeldGroupGap;
       }
     }
-  }, [view, tileStyle, displayHand, intro.stage, intro.dealStep, selectedIdx, selectedTile, recommendedTile, tingDiscardTiles]);
+  }, [view, tileStyle, displayHand, dealingHand, intro.stage, intro.dealStep, selectedIdx, selectedTile, recommendedTile, tingDiscardTiles]);
 
   return (
     <div

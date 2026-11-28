@@ -1,4 +1,11 @@
-import { isVoiceId, tileToSoundFile, type Gender, type Tile, type VoiceId } from '@fengjing/protocol';
+import {
+  isVoiceId,
+  tileToSoundFile,
+  type Gender,
+  type RoundSettlement,
+  type Tile,
+  type VoiceId,
+} from '@fengjing/protocol';
 
 export type ActionVoiceKey =
   | 'peng'
@@ -11,7 +18,121 @@ export type ActionVoiceKey =
   | 'tianhu'
   | 'dihu'
   | 'lezi'
-  | 'liuju';
+  | 'liuju'
+  | 'pengpenghu'
+  | 'qingyise'
+  | 'dadiaoche'
+  | 'quanfengxiang'
+  | 'gangkai'
+  | 'sanbaida'
+  | 'wubaida'
+  | 'qingyise_pengpenghu'
+  | 'qingyise_dadiaoche'
+  | 'qingyise_gangkai'
+  | 'qingyise_sanbaida'
+  | 'pengpenghu_gangkai'
+  | 'dadiaoche_gangkai'
+  | 'quanfengxiang_gangkai'
+  | 'sanbaida_gangkai'
+  | 'qingyise_pengpenghu_gangkai'
+  | 'qingyise_dadiaoche_gangkai'
+  | 'wubaida_qingyise'
+  | 'wubaida_dadiaoche'
+  | 'wubaida_pengpenghu';
+
+/**
+ * 根据本局胡牌结算命中的番型组合，统一决定最贴切、最有气势的胡牌语音与桌面大字印章文案。
+ */
+export function resolveWinAnnouncement(
+  settlement: RoundSettlement | null | undefined,
+): { voiceKey: ActionVoiceKey; bannerText: string } {
+  const keys = new Set(settlement?.fanItems.map((f) => f.key) ?? []);
+
+  if (settlement?.isRobbingKong || keys.has('RobbingKong')) {
+    return { voiceKey: 'qianggang', bannerText: '抢杠胡！' };
+  }
+  if (keys.has('TianHu')) {
+    return { voiceKey: 'tianhu', bannerText: '天胡！' };
+  }
+  if (keys.has('DiHu')) {
+    return { voiceKey: 'dihu', bannerText: '地胡！' };
+  }
+
+  const hasKong = keys.has('KongBloom');
+  const hasNoBaida = keys.has('NoBaida');
+  const hasQing = keys.has('QingYiSe');
+  const hasDanDiao = keys.has('DanDiao');
+  const hasPengPeng = keys.has('PengPengHu');
+  const hasThreeBaidas = keys.has('ThreeBaidas');
+
+  if (keys.has('ZiYiSe')) {
+    return hasKong
+      ? { voiceKey: 'quanfengxiang_gangkai', bannerText: '全风向杠开！' }
+      : { voiceKey: 'quanfengxiang', bannerText: '全风向！' };
+  }
+
+  if (hasQing) {
+    if (hasDanDiao && hasKong) {
+      return { voiceKey: 'qingyise_dadiaoche_gangkai', bannerText: '清一色大吊车杠开！' };
+    }
+    if (hasDanDiao) {
+      return { voiceKey: 'qingyise_dadiaoche', bannerText: '清一色大吊车！' };
+    }
+    if (hasPengPeng && hasKong) {
+      return { voiceKey: 'qingyise_pengpenghu_gangkai', bannerText: '清一色碰碰胡杠开！' };
+    }
+    if (hasPengPeng) {
+      return { voiceKey: 'qingyise_pengpenghu', bannerText: '清一色碰碰胡！' };
+    }
+    if (hasThreeBaidas) {
+      return { voiceKey: 'qingyise_sanbaida', bannerText: '清一色三百搭！' };
+    }
+    if (hasKong) {
+      return { voiceKey: 'qingyise_gangkai', bannerText: '清一色杠开！' };
+    }
+    if (hasNoBaida) {
+      return { voiceKey: 'wubaida_qingyise', bannerText: '无百搭清一色！' };
+    }
+    return { voiceKey: 'qingyise', bannerText: '清一色！' };
+  }
+
+  // 注意：大吊车必然同时带有碰碰胡，需优先于碰碰胡匹配
+  if (hasDanDiao) {
+    if (hasKong) {
+      return { voiceKey: 'dadiaoche_gangkai', bannerText: '大吊车杠开！' };
+    }
+    if (hasNoBaida) {
+      return { voiceKey: 'wubaida_dadiaoche', bannerText: '无百搭大吊车！' };
+    }
+    return { voiceKey: 'dadiaoche', bannerText: '大吊车！' };
+  }
+
+  if (hasThreeBaidas) {
+    return hasKong
+      ? { voiceKey: 'sanbaida_gangkai', bannerText: '三百搭杠开！' }
+      : { voiceKey: 'sanbaida', bannerText: '三百搭！' };
+  }
+
+  if (hasPengPeng) {
+    if (hasKong) {
+      return { voiceKey: 'pengpenghu_gangkai', bannerText: '碰碰胡杠开！' };
+    }
+    if (hasNoBaida) {
+      return { voiceKey: 'wubaida_pengpenghu', bannerText: '无百搭碰碰胡！' };
+    }
+    return { voiceKey: 'pengpenghu', bannerText: '碰碰胡！' };
+  }
+
+  if (hasKong) {
+    return { voiceKey: 'gangkai', bannerText: '杠上开花！' };
+  }
+
+  if (hasNoBaida) {
+    return { voiceKey: 'wubaida', bannerText: '无百搭自摸！' };
+  }
+
+  return { voiceKey: 'zimo', bannerText: '自摸！' };
+}
 
 export type SfxKey =
   | 'shuffle'
@@ -277,8 +398,13 @@ class MahjongAudioEngine {
   playRoundStartSequence(): void {
     this.cancelRoundStartSequence();
     if (!this.sfxEnabled) return;
-    // 开局完整仪式配音：0ms 掷骰落盘 -> 1150..3820ms 按 220ms 节拍 13 批起手抓牌清脆牌碰牌声 -> 4180ms 翻百搭玉磬音
+    // 开局完整仪式配音：0ms 掷骰落盘 -> 1150ms 翻开百搭玉磬音并同步启动 13 批抓牌脆响 -> 4140ms 理牌轻磕声
     this.playSfx('dice_roll', 0.88);
+    this.roundStartTimers.push(
+      setTimeout(() => {
+        this.playSfx('baida_reveal', 0.84);
+      }, 1150),
+    );
     const dealTimes: number[] = [];
     for (let step = 0; step < 12; step++) {
       dealTimes.push(1150 + step * 220);
@@ -292,8 +418,8 @@ class MahjongAudioEngine {
     });
     this.roundStartTimers.push(
       setTimeout(() => {
-        this.playSfx('baida_reveal', 0.84);
-      }, 4180),
+        this.playTileContact(0.72);
+      }, 4140),
     );
   }
 

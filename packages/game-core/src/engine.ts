@@ -13,6 +13,7 @@ import {
   type Gender,
   type Meld,
   type OpeningDiceInfo,
+  type PauseInfo,
   type PlayerView,
   type RoundSettlement,
   type Seat,
@@ -49,6 +50,8 @@ export interface EnginePlayerState {
   autoBot: boolean;
   score: number;
   hand: Tile[];
+  /** 起手按牌墙真实抓牌顺序（未排序）留档，仅用于开局发牌动画展示 */
+  initialDealHand: Tile[];
   lastDrawnTile: Tile | null;
   melds: Meld[];
   discards: Tile[];
@@ -171,6 +174,7 @@ export function createRoundState(
     for (let k = 0; k < 13; k++) {
       hand.push(wall[wallIndex++]);
     }
+    const initialDealHand = [...hand];
     sortHand(hand, baida);
     return {
       seat: idx as Seat,
@@ -185,6 +189,7 @@ export function createRoundState(
       autoBot: false,
       score: info.score ?? INITIAL_PLAYER_SCORE,
       hand,
+      initialDealHand,
       lastDrawnTile: null,
       melds: [],
       discards: [],
@@ -334,6 +339,9 @@ function drawTileForCurrentTurn(state: EngineState, isInitialBankerDraw = false)
   const tile = state.wall[state.wallIndex++];
   const p = state.players[state.turn];
   p.hand.push(tile);
+  if (isInitialBankerDraw) {
+    p.initialDealHand.push(tile);
+  }
   sortHand(p.hand, state.baida);
   p.lastDrawnTile = tile;
   state.justPongedTile = TILE_NONE;
@@ -795,21 +803,10 @@ export function applyTimeoutFallback(state: EngineState): boolean {
   if (state.phase === 'PLAYING') {
     const p = state.players[state.turn];
     if (p.hand.length === 0) return false;
-    // 先跳过自摸/杠提示，直接自动出牌
-    let tileToDiscard: Tile | null = null;
-    if (p.lastDrawnTile !== null && p.lastDrawnTile !== state.baida && p.hand.includes(p.lastDrawnTile)) {
-      tileToDiscard = p.lastDrawnTile;
-    } else {
-      for (let i = p.hand.length - 1; i >= 0; i--) {
-        if (p.hand[i] !== state.baida) {
-          tileToDiscard = p.hand[i];
-          break;
-        }
-      }
-      if (tileToDiscard === null) {
-        tileToDiscard = p.hand[p.hand.length - 1];
-      }
-    }
+    // 超时随机打出一张手牌（优先从非百搭牌中随机抽取，绝不误打百搭，除非满手全是百搭）
+    const nonBaida = p.hand.filter((t) => t !== state.baida);
+    const pool = nonBaida.length > 0 ? nonBaida : p.hand;
+    const tileToDiscard = pool[Math.floor(Math.random() * pool.length)];
     applyGameAction(state, state.turn, { type: 'DISCARD', tile: tileToDiscard });
     return true;
   }
@@ -827,6 +824,7 @@ export function getPlayerView(
     roomId: string;
     botLevel: BotLevel;
     remainingMs: number | null;
+    pausedBy?: PauseInfo | null;
     voteDissolve: VoteDissolveView | null;
     debugOpenHands: boolean;
   },
@@ -856,6 +854,10 @@ export function getPlayerView(
       score: p.score,
       handCount: p.hand.length,
       hand: showHand ? [...p.hand] : null,
+      initialDealHand:
+        isSelf && p.discards.length === 0 && p.melds.length === 0
+          ? [...p.initialDealHand]
+          : undefined,
       lastDrawnTile: isSelf ? p.lastDrawnTile : null,
       melds,
       discards: [...p.discards],
@@ -905,6 +907,7 @@ export function getPlayerView(
     selfPrompt,
     askingPrompt,
     remainingMs: meta.remainingMs,
+    pausedBy: meta.pausedBy ?? null,
     settlement: state.settlement,
     voteDissolve: meta.voteDissolve,
     debugOpenHands: meta.debugOpenHands,

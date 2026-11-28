@@ -54,7 +54,23 @@ export type TileSuit = 'man' | 'pin' | 'sou' | 'wind' | 'dragon';
 
 export type Seat = 0 | 1 | 2 | 3;
 export type Gender = 'male' | 'female';
-export type VoiceId = 'male' | 'female' | 'yunxi' | 'yunyang' | 'xiaoyi' | 'dongbei';
+export type VoiceId = 'male' | 'female' | 'yunxi' | 'yunyang' | 'xiaoyi' | 'dongbei' | 'shanghai';
+
+export const DISCARD_TIMEOUT_OPTIONS = [10, 15, 20] as const;
+export type DiscardTimeoutSec = (typeof DISCARD_TIMEOUT_OPTIONS)[number];
+export const DEFAULT_DISCARD_TIMEOUT_SEC: DiscardTimeoutSec = 10;
+
+export const ASKING_TIMEOUT_OPTIONS = [5, 7, 10] as const;
+export type AskingTimeoutSec = (typeof ASKING_TIMEOUT_OPTIONS)[number];
+export const DEFAULT_ASKING_TIMEOUT_SEC: AskingTimeoutSec = 5;
+
+export function isValidDiscardTimeoutSec(v: unknown): v is DiscardTimeoutSec {
+  return v === 10 || v === 15 || v === 20;
+}
+
+export function isValidAskingTimeoutSec(v: unknown): v is AskingTimeoutSec {
+  return v === 5 || v === 7 || v === 10;
+}
 export type BotLevel = 'casual' | 'standard' | 'master';
 
 export type BotArchetype =
@@ -255,6 +271,7 @@ export const VOICE_IDS: readonly VoiceId[] = [
   'yunyang',
   'xiaoyi',
   'dongbei',
+  'shanghai',
 ];
 
 export const VOICE_PACK_META: ReadonlyArray<{
@@ -269,6 +286,7 @@ export const VOICE_PACK_META: ReadonlyArray<{
   { id: 'yunyang', name: '云扬', tag: '磁性播音男', gender: 'male' },
   { id: 'xiaoyi', name: '晓伊', tag: '灵动俏皮女', gender: 'female' },
   { id: 'dongbei', name: '晓北', tag: '爽朗东北姐', gender: 'female' },
+  { id: 'shanghai', name: '沪语', tag: '地道上海话', gender: 'female' },
 ];
 
 export function isVoiceId(v: unknown): v is VoiceId {
@@ -395,6 +413,8 @@ export interface SeatView {
   handCount: number;
   /** 仅本家、结算或调试上帝视角下发 */
   hand: Tile[] | null;
+  /** 本局起手按牌墙真实抓牌顺序（未理牌）下发给本家，用于真实 4-4-4-1 发牌动画后理牌 */
+  initialDealHand?: Tile[];
   /** 本回合最新摸到的牌（仅本家下发，用于摸牌分离高亮） */
   lastDrawnTile: Tile | null;
   melds: Meld[];
@@ -445,6 +465,12 @@ export function computeOpeningDiceInfo(banker: Seat, d1: number, d2: number): Op
   };
 }
 
+export interface PauseInfo {
+  seat: Seat;
+  name: string;
+  pausedAt: number;
+}
+
 export interface PlayerView {
   roomId: string;
   phase: GamePhase;
@@ -467,6 +493,8 @@ export interface PlayerView {
   askingPrompt: AskingActionPrompt | null;
   /** 当前操作倒计时剩余毫秒数 */
   remainingMs: number | null;
+  /** 多人真人模式暂停状态（非 null 时牌局与倒计时冻结，任意真人均可恢复） */
+  pausedBy: PauseInfo | null;
   settlement: RoundSettlement | null;
   voteDissolve: VoteDissolveView | null;
   debugOpenHands: boolean;
@@ -493,6 +521,10 @@ export interface RoomStateView {
   mySeat: Seat;
   roundNumber: number;
   botLevel: BotLevel;
+  /** 联机出牌限时（秒）：10 / 15 / 20 */
+  discardTimeoutSec: DiscardTimeoutSec;
+  /** 联机碰杠/抢杠决策限时（秒）：5 / 7 / 10 */
+  askingTimeoutSec: AskingTimeoutSec;
   debugMode: boolean;
   seats: [RoomSeatInfo, RoomSeatInfo, RoomSeatInfo, RoomSeatInfo];
 }
@@ -558,10 +590,14 @@ export type ClientMessage =
   | { type: 'SWAP_SEAT'; targetSeat: Seat }
   | { type: 'SET_READY'; ready: boolean }
   | { type: 'SET_BOT_LEVEL'; level: BotLevel }
+  | { type: 'SET_TURN_TIMERS'; discardTimeoutSec?: DiscardTimeoutSec; askingTimeoutSec?: AskingTimeoutSec }
   | { type: 'START_GAME' }
   | { type: 'NEXT_ROUND' }
   | { type: 'GAME_ACTION'; action: GameAction }
   | { type: 'SET_AUTO_BOT'; enabled: boolean }
+  | { type: 'SET_PAUSED'; paused: boolean }
+  | { type: 'VOICE_FRAME'; seq: number; sampleRate: number; data: string }
+  | { type: 'VOICE_STATE'; talking: boolean }
   | { type: 'TOGGLE_DEBUG_OPEN_HANDS'; enabled: boolean }
   | { type: 'PROPOSE_DISSOLVE' }
   | { type: 'VOTE_DISSOLVE'; agree: boolean };
@@ -571,6 +607,8 @@ export type ServerMessage =
   | { type: 'ROOM_JOINED'; roomId: string; playerId: string; seat: Seat }
   | { type: 'ROOM_STATE'; room: RoomStateView }
   | { type: 'GAME_STATE'; view: PlayerView }
+  | { type: 'VOICE_FRAME'; fromSeat: Seat; seq: number; sampleRate: number; data: string }
+  | { type: 'VOICE_STATE'; fromSeat: Seat; talking: boolean }
   | { type: 'ROOM_LEFT'; reason?: string }
   | { type: 'ACTION_ERROR'; code: string; message: string }
   | { type: 'ROOMS_LIST'; rooms: RoomSummary[] };
@@ -585,7 +623,7 @@ export const SEAT_DEFAULT_BOT_NAMES: readonly [string, string, string, string] =
 ];
 
 export const FAN_LABELS: Record<FanKey, string> = {
-  ZiYiSe: '字一色',
+  ZiYiSe: '全风向',
   QingYiSe: '清一色',
   DanDiao: '大吊车',
   ThreeBaidas: '三百搭',

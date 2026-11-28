@@ -24,6 +24,8 @@ export interface UserSettings {
   showHintHelper: boolean;
   serverUrl: string;
   updateManifestUrl: string;
+  p2pSignalingUrl: string;
+  p2pIceServers: string;
 }
 
 const SETTINGS_KEY = 'fengjing_mahjong_settings_v2';
@@ -42,6 +44,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   showHintHelper: true,
   serverUrl: '',
   updateManifestUrl: '',
+  p2pSignalingUrl: '',
+  p2pIceServers: '',
 };
 
 const VALID_TILE_STYLES: readonly TileStyle[] = [

@@ -11,21 +11,29 @@ import {
   type DiscoveredLanHost,
 } from '../net/androidLan.js';
 import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
-import type { ServerLanInfo } from '../hooks/useGameClient.js';
+import type { ServerLanInfo, SessionMode } from '../hooks/useGameClient.js';
+import type { ConnectionStatus } from '../net/wsClient.js';
 import type { TableSkin, UserSettings } from '../utils/storage.js';
 import { MahjongTile } from './MahjongTile.js';
 
 interface LobbyScreenProps {
   settings: UserSettings;
   records: LocalRecordEntry[];
+  connStatus: ConnectionStatus;
+  sessionMode: SessionMode;
   onUpdateSettings: (patch: Partial<UserSettings>) => void;
   discoveredHosts: DiscoveredLanHost[];
   serverLanInfo: ServerLanInfo | null;
   roomsList: RoomSummary[];
   onStartOffline: (level: BotLevel, debugMode?: boolean) => void;
   onStartLanHost: () => void;
+  onStartP2pHost: () => void;
+  onJoinP2pRoom: (roomId: string) => void;
+  onBeginManualP2pJoin: (offerCode: string) => Promise<{ roomId: string; answerCode: string }>;
+  onCancelConnect: () => void;
   onJoinRemote: (baseUrl: string, roomId: string) => void;
   onConnectServer: (baseUrl: string) => void;
+  onCopy: (text: string) => void;
   onOpenRules: () => void;
   onOpenRecords: () => void;
   onOpenSettings: () => void;
@@ -48,28 +56,40 @@ const RULE_BADGES: Array<{ title: string; sub: string }> = [
   { title: '三张百搭', sub: '翻牌即百搭' },
   { title: '无吃不点炮', sub: '自摸 / 抢杠胡' },
   { title: '清一色 · 大吊车', sub: '8 倍起胡' },
-  { title: '勒子十六', sub: '字一色 / 天地胡' },
+  { title: '勒子十六', sub: '全风向 / 天地胡' },
 ];
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   settings,
   records,
+  connStatus,
+  sessionMode,
   onUpdateSettings,
   discoveredHosts,
   serverLanInfo,
   roomsList,
   onStartOffline,
   onStartLanHost,
+  onStartP2pHost,
+  onJoinP2pRoom,
+  onBeginManualP2pJoin,
+  onCancelConnect,
   onJoinRemote,
   onConnectServer,
+  onCopy,
   onOpenRules,
   onOpenRecords,
   onOpenSettings,
   updater,
 }) => {
   const [joinModalOpen, setJoinModalOpen] = useState(false);
+  const [joinTab, setJoinTab] = useState<'p2p' | 'lan' | 'manual'>('p2p');
   const [roomCode, setRoomCode] = useState('');
   const [customServer, setCustomServer] = useState(settings.serverUrl);
+  const [manualOfferInput, setManualOfferInput] = useState('');
+  const [manualAnswerCode, setManualAnswerCode] = useState('');
+  const [manualBusy, setManualBusy] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
 
   const isApk = isNativeLanHostSupported();
   const effectiveServerUrl =
@@ -98,11 +118,36 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     e.preventDefault();
     const cleaned = roomCode.replace(/\D/g, '').slice(0, 6);
     if (cleaned.length !== 6) return;
+    if (joinTab === 'p2p') {
+      onJoinP2pRoom(cleaned);
+      setJoinModalOpen(false);
+      return;
+    }
     if (customServer.trim() !== settings.serverUrl) {
       onUpdateSettings({ serverUrl: customServer.trim() });
     }
     onJoinRemote(effectiveServerUrl, cleaned);
     setJoinModalOpen(false);
+  };
+
+  const handleGenerateManualAnswer = async () => {
+    setManualError(null);
+    setManualBusy(true);
+    try {
+      const { answerCode } = await onBeginManualP2pJoin(manualOfferInput);
+      setManualAnswerCode(answerCode);
+      onCopy(answerCode);
+    } catch (err) {
+      setManualError(err instanceof Error ? err.message : '解析邀请口令失败');
+    } finally {
+      setManualBusy(false);
+    }
+  };
+
+  const openJoinModal = (initialTab: 'p2p' | 'lan' | 'manual' = 'p2p') => {
+    setJoinTab(initialTab);
+    setManualError(null);
+    setJoinModalOpen(true);
   };
 
   return (
@@ -309,8 +354,24 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
           </article>
 
-          {/* 下排双联机卡片：本机建房 & 输房号加入 */}
-          <div className="salon-dual-row">
+          {/* 下排三联机卡片：互联网 P2P 建房 / 局域网建房 / 输房号加入 */}
+          <div className="salon-dual-row salon-triple-row">
+            <article className="salon-mini-card salon-mini-sky" onClick={onStartP2pHost}>
+              <div className="mini-card-icon mini-icon-sky" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    fill="currentColor"
+                    d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm6.93 9h-3.17a15.3 15.3 0 0 0-1.29-5.06A8.03 8.03 0 0 1 18.93 11ZM12 4.04c.83 1.2 1.48 2.9 1.76 4.96h-3.52c.28-2.06.93-3.76 1.76-4.96ZM4.26 14a8.1 8.1 0 0 1 0-4h3.38a16.5 16.5 0 0 0 0 4Zm.81 2h2.95a15.3 15.3 0 0 0 1.29 5.06A8.03 8.03 0 0 1 5.07 16Zm2.95-8H5.07a8.03 8.03 0 0 1 4.24-3.06A15.3 15.3 0 0 0 8.02 8ZM12 19.96c-.83-1.2-1.48-2.9-1.76-4.96h3.52c-.28 2.06-.93 3.76-1.76 4.96Zm2.34-6.96H9.66a14.4 14.4 0 0 1 0-2h4.68a14.4 14.4 0 0 1 0 2Zm.35 6.06A15.3 15.3 0 0 0 15.98 16h2.95a8.03 8.03 0 0 1-4.24 3.06Zm1.67-5.06a16.5 16.5 0 0 0 0-4h3.38a8.1 8.1 0 0 1 0 4Z"
+                  />
+                </svg>
+              </div>
+              <div className="mini-card-copy">
+                <h3 className="serif">互联网 P2P 建房</h3>
+                <p>免云服务器 · 6 位房号直连</p>
+              </div>
+              <span className="mini-card-arrow">开房 ›</span>
+            </article>
+
             <article className="salon-mini-card salon-mini-jade" onClick={onStartLanHost}>
               <div className="mini-card-icon mini-icon-jade" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
@@ -321,10 +382,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 </svg>
               </div>
               <div className="mini-card-copy">
-                <h3 className="serif">{isApk ? '本机当房主建房' : '创建联机房间'}</h3>
+                <h3 className="serif">{isApk ? '局域网建房' : '创建联机房间'}</h3>
                 <p>
                   {isApk
-                    ? '内置局域网服务，同 Wi-Fi 亲友扫码直连'
+                    ? '同 Wi-Fi 扫码或自动发现'
                     : serverLanInfo && serverLanInfo.ips.length > 0
                       ? `局域网房服 ${serverLanInfo.ips[0]}:${serverLanInfo.port}`
                       : '建房邀亲友，可混编规则机器人补位'}
@@ -335,7 +396,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
 
             <article
               className="salon-mini-card salon-mini-amber"
-              onClick={() => setJoinModalOpen(true)}
+              onClick={() => openJoinModal('p2p')}
             >
               <div className="mini-card-icon mini-icon-amber" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
@@ -346,12 +407,21 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 </svg>
               </div>
               <div className="mini-card-copy">
-                <h3 className="serif">输房号加入牌桌</h3>
-                <p>输入 6 位房间号或房主 IP，快速落座开局</p>
+                <h3 className="serif">输房号加入</h3>
+                <p>互联网房号 · IP · 微信口令</p>
               </div>
               <span className="mini-card-arrow">加入 ›</span>
             </article>
           </div>
+
+          {sessionMode === 'p2p-guest' && connStatus === 'connecting' && (
+            <div className="p2p-connecting-bar">
+              <span>🌐 正在通过互联网 P2P 打洞连接房主客户端，请稍候…</span>
+              <button type="button" className="btn btn-xs btn-ghost" onClick={onCancelConnect}>
+                取消连接
+              </button>
+            </div>
+          )}
         </section>
 
         {/* 右侧：附近局域网牌桌雷达 + 枫泾核心规则铭牌 */}
@@ -440,7 +510,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 <p className="serif">静候同桌牌友</p>
                 <span>
                   {isApk
-                    ? '任意一位亲友点「本机当房主建房」，牌桌将在此自动浮现'
+                    ? '任意一位亲友点「局域网建房」，牌桌将在此自动浮现'
                     : 'Windows 电脑运行 start-windows.bat 即可开启局域网房服'}
                 </span>
               </div>
@@ -461,7 +531,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         </aside>
       </main>
 
-      {/* 加入房间弹窗 */}
+      {/* 加入房间弹窗（支持 互联网 P2P 房号 / 局域网 IP / 真·零云微信离线口令） */}
       {joinModalOpen && (
         <div className="modal-backdrop" onClick={() => setJoinModalOpen(false)}>
           <form
@@ -480,29 +550,123 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </button>
             </div>
             <div className="modal-body">
-              <label className="field-label">
-                <span>房主 / 服务器地址</span>
-                <input
-                  className="input-box"
-                  type="text"
-                  placeholder="例如 http://192.168.1.8:3002"
-                  value={customServer}
-                  onChange={(e) => setCustomServer(e.target.value)}
-                />
-              </label>
-              <label className="field-label">
-                <span>6 位房间号</span>
-                <input
-                  className="input-box input-room-code"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="请输入 6 位数字"
-                  value={roomCode}
-                  onChange={(e) => setRoomCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  autoFocus
-                />
-              </label>
+              <div className="join-mode-tabs" role="tablist">
+                <button
+                  type="button"
+                  className={`join-tab-btn ${joinTab === 'p2p' ? 'active' : ''}`}
+                  onClick={() => setJoinTab('p2p')}
+                >
+                  🌐 互联网房号
+                </button>
+                <button
+                  type="button"
+                  className={`join-tab-btn ${joinTab === 'lan' ? 'active' : ''}`}
+                  onClick={() => setJoinTab('lan')}
+                >
+                  📡 局域网/IP
+                </button>
+                <button
+                  type="button"
+                  className={`join-tab-btn ${joinTab === 'manual' ? 'active' : ''}`}
+                  onClick={() => setJoinTab('manual')}
+                >
+                  🔑 微信口令
+                </button>
+              </div>
+
+              {joinTab === 'p2p' && (
+                <>
+                  <p className="p2p-hint-note">
+                    免云服务器！输入房主生成的 6 位房间号，自动通过国内节点握手并建立 WebRTC P2P 直连。
+                  </p>
+                  <label className="field-label">
+                    <span>6 位互联网房间号</span>
+                    <input
+                      className="input-box input-room-code"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="请输入 6 位数字"
+                      value={roomCode}
+                      onChange={(e) => setRoomCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      autoFocus
+                    />
+                  </label>
+                </>
+              )}
+
+              {joinTab === 'lan' && (
+                <>
+                  <label className="field-label">
+                    <span>房主 / 服务器地址</span>
+                    <input
+                      className="input-box"
+                      type="text"
+                      placeholder="例如 http://192.168.1.8:3002"
+                      value={customServer}
+                      onChange={(e) => setCustomServer(e.target.value)}
+                    />
+                  </label>
+                  <label className="field-label">
+                    <span>6 位房间号</span>
+                    <input
+                      className="input-box input-room-code"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="请输入 6 位数字"
+                      value={roomCode}
+                      onChange={(e) => setRoomCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      autoFocus
+                    />
+                  </label>
+                </>
+              )}
+
+              {joinTab === 'manual' && (
+                <div className="manual-p2p-box">
+                  <p className="p2p-hint-note">
+                    真·零云离线直连：粘贴房主发来的邀请口令（FJMJ-O1 开头），生成应答口令发回房主即可直接入座。
+                  </p>
+                  <label className="field-label">
+                    <span>1. 粘贴房主邀请口令</span>
+                    <textarea
+                      className="input-box p2p-code-textarea"
+                      rows={3}
+                      placeholder="粘贴 FJMJ-O1... 开头的邀请口令"
+                      value={manualOfferInput}
+                      onChange={(e) => setManualOfferInput(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-gold btn-sm"
+                    disabled={manualBusy || !manualOfferInput.trim()}
+                    onClick={() => void handleGenerateManualAnswer()}
+                  >
+                    {manualBusy ? '正在探测网络并生成应答口令…' : '2. 生成并复制应答口令'}
+                  </button>
+                  {manualError && <p className="p2p-error-text">{manualError}</p>}
+                  {manualAnswerCode && (
+                    <div className="manual-answer-ready">
+                      <span>已生成应答口令（已自动复制，发回房主粘贴即可自动入座）：</span>
+                      <textarea
+                        className="input-box p2p-code-textarea"
+                        rows={3}
+                        readOnly
+                        value={manualAnswerCode}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-xs btn-outline"
+                        onClick={() => onCopy(manualAnswerCode)}
+                      >
+                        📋 再次复制应答口令
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <div className="modal-foot">
               <button
@@ -510,15 +674,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 className="btn btn-ghost"
                 onClick={() => setJoinModalOpen(false)}
               >
-                取消
+                关闭
               </button>
-              <button
-                type="submit"
-                className="btn btn-gold"
-                disabled={roomCode.length !== 6}
-              >
-                进入牌桌
-              </button>
+              {joinTab !== 'manual' && (
+                <button
+                  type="submit"
+                  className="btn btn-gold"
+                  disabled={roomCode.length !== 6}
+                >
+                  {joinTab === 'p2p' ? '🌐 P2P 直连牌桌' : '进入牌桌'}
+                </button>
+              )}
             </div>
           </form>
         </div>

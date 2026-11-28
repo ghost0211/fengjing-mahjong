@@ -170,4 +170,61 @@ describe('LocalHostController & MahjongRoom 全流程测试', () => {
     assert.ok(botActedAt !== null, '下家机器人应在 1.6s 内响应人类庄家首张出牌，而非卡死等待开局缓冲');
     assert.ok(botActedAt! < 1200, `下家机器人响应过慢 (${botActedAt}ms)，疑似误吃开局缓冲`);
   });
+
+  it('联机决策倒计时三档可调（10/15/20s 与 5/7/10s），且真人局禁托管、支持任意人暂停与继续', () => {
+    const host = new LocalHostController({
+      botDelayMs: 0,
+      discardTimeoutMs: 10_000,
+      askingTimeoutMs: 5_000,
+    });
+    const p0 = createMockSocket();
+    const p1 = createMockSocket();
+    host.connectPeer('p0', p0.socket);
+    host.connectPeer('p1', p1.socket);
+    host.handleMessage('p0', { type: 'CREATE_ROOM', playerName: '房主甲', fillBots: false, autoStart: false });
+    const joined0 = p0.messages.find((m) => m.type === 'ROOM_JOINED');
+    assert.ok(joined0 && joined0.type === 'ROOM_JOINED');
+
+    // 默认 10 秒出牌 + 5 秒事件决策
+    const initRoom = [...p0.messages].reverse().find((m) => m.type === 'ROOM_STATE');
+    assert.ok(initRoom && initRoom.type === 'ROOM_STATE');
+    assert.equal(initRoom.room.discardTimeoutSec, 10);
+    assert.equal(initRoom.room.askingTimeoutSec, 5);
+
+    // 房主调整为 15 秒 / 7 秒
+    host.handleMessage('p0', { type: 'SET_TURN_TIMERS', discardTimeoutSec: 15, askingTimeoutSec: 7 });
+    const updatedRoom = [...p0.messages].reverse().find((m) => m.type === 'ROOM_STATE');
+    assert.ok(updatedRoom && updatedRoom.type === 'ROOM_STATE');
+    assert.equal(updatedRoom.room.discardTimeoutSec, 15);
+    assert.equal(updatedRoom.room.askingTimeoutSec, 7);
+
+    // 加入第 2 名真人并开局
+    host.handleMessage('p1', { type: 'JOIN_ROOM', roomId: joined0.roomId, playerName: '牌友乙' });
+    host.handleMessage('p1', { type: 'SET_READY', ready: true });
+    host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 2, isBot: true });
+    host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 3, isBot: true });
+    host.handleMessage('p0', { type: 'START_GAME' });
+
+    // 真人局严禁托管
+    host.handleMessage('p0', { type: 'SET_AUTO_BOT', enabled: true });
+    const errAuto = [...p0.messages].reverse().find((m) => m.type === 'ACTION_ERROR');
+    assert.ok(errAuto && errAuto.type === 'ACTION_ERROR' && errAuto.code === 'AUTO_BOT_FORBIDDEN_MULTIPLAYER');
+
+    // 玩家 0 暂停 -> 禁止出牌 -> 玩家 1 可恢复继续
+    host.handleMessage('p0', { type: 'SET_PAUSED', paused: true });
+    const pausedView = [...p1.messages].reverse().find((m) => m.type === 'GAME_STATE');
+    assert.ok(pausedView && pausedView.type === 'GAME_STATE' && pausedView.view.pausedBy?.seat === 0);
+
+    const tile0 = pausedView.view.seats[0].hand?.[0] ?? 0;
+    host.handleMessage('p0', { type: 'GAME_ACTION', action: { type: 'DISCARD', tile: tile0 } });
+    const errPaused = [...p0.messages].reverse().find((m) => m.type === 'ACTION_ERROR');
+    assert.ok(errPaused && errPaused.type === 'ACTION_ERROR' && errPaused.code === 'GAME_PAUSED');
+
+    // 另一位玩家 p1 点击继续对局
+    host.handleMessage('p1', { type: 'SET_PAUSED', paused: false });
+    const resumedView = [...p0.messages].reverse().find((m) => m.type === 'GAME_STATE');
+    assert.ok(resumedView && resumedView.type === 'GAME_STATE' && resumedView.view.pausedBy === null);
+
+    host.dispose();
+  });
 });

@@ -41,6 +41,7 @@ export const App: React.FC = () => {
           <GameTable
             view={client.gameView}
             settings={client.settings}
+            voiceChat={client.voiceChat}
             onUpdateSettings={client.updateSettings}
             onAction={client.sendAction}
             onSend={client.sendMessage}
@@ -60,7 +61,11 @@ export const App: React.FC = () => {
         <WaitingRoom
           room={client.roomState}
           lanHostInfo={client.lanHostInfo}
+          p2pHostStatus={client.p2pHostStatus}
           shareUrl={client.activeShareUrl}
+          voiceChat={client.voiceChat}
+          onCreateManualP2pInvite={client.createManualP2pInvite}
+          onAcceptManualP2pAnswer={client.acceptManualP2pAnswer}
           onSend={client.sendMessage}
           onLeave={client.leaveRoomAndReset}
           onCopy={handleCopy}
@@ -69,14 +74,21 @@ export const App: React.FC = () => {
         <LobbyScreen
           settings={client.settings}
           records={client.records}
+          connStatus={client.connStatus}
+          sessionMode={client.sessionMode}
           onUpdateSettings={client.updateSettings}
           discoveredHosts={client.discoveredHosts}
           serverLanInfo={client.serverLanInfo}
           roomsList={client.roomsList}
           onStartOffline={client.startOfflineSolo}
           onStartLanHost={client.startLanHostRoom}
+          onStartP2pHost={client.startP2pHostRoom}
+          onJoinP2pRoom={client.joinP2pRoom}
+          onBeginManualP2pJoin={client.beginManualP2pJoin}
+          onCancelConnect={client.leaveRoomAndReset}
           onJoinRemote={client.joinRemoteRoom}
           onConnectServer={client.connectToServerLobby}
+          onCopy={handleCopy}
           onOpenRules={() => setRulesOpen(true)}
           onOpenRecords={() => setRecordsOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}

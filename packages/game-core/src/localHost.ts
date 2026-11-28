@@ -1,4 +1,6 @@
 import {
+  isValidAskingTimeoutSec,
+  isValidDiscardTimeoutSec,
   isVoiceId,
   type BotLevel,
   type ClientMessage,
@@ -121,8 +123,8 @@ export class LocalHostController {
       historySink,
       botDelayMs: options.botDelayMs ?? 750,
       botDelayJitterMs: options.botDelayJitterMs,
-      discardTimeoutMs: options.discardTimeoutMs ?? 25_000,
-      askingTimeoutMs: options.askingTimeoutMs ?? 12_000,
+      discardTimeoutMs: options.discardTimeoutMs ?? 10_000,
+      askingTimeoutMs: options.askingTimeoutMs ?? 5_000,
       disconnectGraceMs: options.disconnectGraceMs ?? 20_000,
       voteTimeoutMs: options.voteTimeoutMs ?? 20_000,
       onRoomsChanged: options.onRoomsChanged,
@@ -291,6 +293,16 @@ export class LocalHostController {
           }
           prevRoom.setBotLevel(curSeat, msg.level);
           break;
+        case 'SET_TURN_TIMERS':
+          prevRoom.setTurnTimers(curSeat, {
+            discardTimeoutSec: isValidDiscardTimeoutSec(msg.discardTimeoutSec)
+              ? msg.discardTimeoutSec
+              : undefined,
+            askingTimeoutSec: isValidAskingTimeoutSec(msg.askingTimeoutSec)
+              ? msg.askingTimeoutSec
+              : undefined,
+          });
+          break;
         case 'START_GAME':
           prevRoom.startGame(curSeat);
           break;
@@ -302,6 +314,21 @@ export class LocalHostController {
           break;
         case 'SET_AUTO_BOT':
           prevRoom.setAutoBot(curSeat, Boolean(msg.enabled));
+          break;
+        case 'SET_PAUSED':
+          prevRoom.setPaused(curSeat, Boolean(msg.paused));
+          break;
+        case 'VOICE_FRAME':
+          if (
+            typeof msg.seq === 'number' &&
+            typeof msg.sampleRate === 'number' &&
+            typeof msg.data === 'string'
+          ) {
+            prevRoom.relayVoiceFrame(curSeat, msg.seq, msg.sampleRate, msg.data);
+          }
+          break;
+        case 'VOICE_STATE':
+          prevRoom.relayVoiceState(curSeat, Boolean(msg.talking));
           break;
         case 'TOGGLE_DEBUG_OPEN_HANDS':
           prevRoom.toggleDebugOpenHands(curSeat, Boolean(msg.enabled));

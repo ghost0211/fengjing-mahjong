@@ -217,12 +217,12 @@ export function calculateScore(
   if (isAllHonors(hand, melds, baida)) {
     fanItems.push({ key: 'ZiYiSe', label: FAN_LABELS.ZiYiSe, multiplier: 16 });
   } else {
-    const danDiao = isDaDiaoChe(hand, melds);
-    if (danDiao) {
-      // 大吊车 ×8，已包含碰碰胡结构，不重复叠乘碰碰胡 ×4；有百搭为 8，无百搭 8×2=16（勒子）
-      fanItems.push({ key: 'DanDiao', label: FAN_LABELS.DanDiao, multiplier: 8 });
-    } else if (isAllPongs(hand, melds, baida)) {
+    if (isAllPongs(hand, melds, baida)) {
       fanItems.push({ key: 'PengPengHu', label: FAN_LABELS.PengPengHu, multiplier: 4 });
+    }
+    if (isDaDiaoChe(hand, melds)) {
+      // 枫泾麻将禁吃，大吊车必然同时满足碰碰胡（×4）；大吊车本身 ×2，故有百搭 1×4×2=8，无百搭再×2=16（勒子）
+      fanItems.push({ key: 'DanDiao', label: FAN_LABELS.DanDiao, multiplier: 2 });
     }
 
     if (isFullFlush(hand, melds, baida)) {

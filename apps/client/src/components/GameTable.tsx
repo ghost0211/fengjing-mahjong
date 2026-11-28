@@ -20,7 +20,8 @@ import {
   type Seat,
   type Tile,
 } from '@fengjing/protocol';
-import { audioEngine } from '../utils/audio.js';
+import { audioEngine, resolveWinAnnouncement } from '../utils/audio.js';
+import type { VoiceChatController } from '../hooks/useGameClient.js';
 import type { UserSettings } from '../utils/storage.js';
 import {
   MahjongScene3D,
@@ -43,6 +44,7 @@ const ARCHETYPE_ICON: Record<BotArchetype, string> = {
 interface GameTableProps {
   view: PlayerView;
   settings: UserSettings;
+  voiceChat: VoiceChatController;
   onUpdateSettings: (patch: Partial<UserSettings>) => void;
   onAction: (action: GameAction) => void;
   onSend: (msg: ClientMessage) => void;
@@ -61,6 +63,7 @@ const MELD_TAG: Record<Meld['type'], string> = {
 export const GameTable: React.FC<GameTableProps> = ({
   view,
   settings,
+  voiceChat,
   onUpdateSettings,
   onAction,
   onSend,
@@ -90,6 +93,8 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   const mySeat = view.mySeat;
   const me = view.seats[mySeat];
+  const isMultiplayer = view.seats.filter((s) => !s.isBot).length >= 2;
+  const isPaused = Boolean(view.pausedBy);
   const isMyTurn = view.phase === 'PLAYING' && view.turn === mySeat;
 
   // 相对方位映射：下=本家(0)、右=下家(+1)、上=对家(+2)、左=上家(+3)
@@ -100,7 +105,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   // 东南西北按牌桌顺时针排布（出牌流转仍为逆时针）
   const seatWind = (seat: Seat) => WIND_LABELS[(view.banker - seat + 4) % 4];
 
-  // 开局仪式：136张完整牌墙 -> 庄家掷骰子(1.15s) -> 按骰子位置4-4-4-1舒缓抓牌(2.95s, 220ms/批) -> 原地翻百搭(0.70s)
+  // 开局仪式：136张完整牌墙 -> 庄家掷骰子(1.15s) -> 翻出百搭的同时按真实抓牌顺序4-4-4-1抓牌(1.15s..3.82s) -> 自动理牌开打(4.18s)
   useEffect(() => {
     const roundKey = `${view.roomId}#${view.roundNumber}`;
     if (roundKey === lastIntroRoundRef.current) return;
@@ -132,16 +137,11 @@ export const GameTable: React.FC<GameTableProps> = ({
         setIntro({ stage: 'dealing', dealStep: 13, stageStartedAt: performance.now() });
       }, 3820),
     );
-
-    timers.push(
-      setTimeout(() => {
-        setIntro({ stage: 'flip_baida', dealStep: 13, stageStartedAt: performance.now() });
-      }, 4150),
-    );
+    // 抓牌结束自动理牌开打
     timers.push(
       setTimeout(() => {
         setIntro({ stage: 'done', dealStep: 13, stageStartedAt: performance.now() });
-      }, 4850),
+      }, 4180),
     );
 
     return () => {
@@ -151,7 +151,8 @@ export const GameTable: React.FC<GameTableProps> = ({
   }, [view.roomId, view.roundNumber]);
 
   const introActive = intro.stage !== 'done';
-  const baidaRevealed = intro.stage === 'flip_baida' || intro.stage === 'done';
+  // 掷完骰子进入抓牌阶段即同步翻开百搭！
+  const baidaRevealed = intro.stage !== 'dice';
   const openingDice = useMemo(
     () => view.openingDice ?? computeOpeningDiceInfo(view.banker, 3, 5),
     [view.openingDice, view.banker],
@@ -208,13 +209,35 @@ export const GameTable: React.FC<GameTableProps> = ({
       return `庄家掷骰 ${d1} + ${d2} = ${openingDice.sum} 点 · ${describeRelativeToBanker(openingDice.openWallSeat)}左起第 ${openingDice.startStackFromLeft} 堆开门`;
     }
     if (intro.stage === 'dealing') {
-      return `掷出 ${d1} + ${d2} = ${openingDice.sum} 点 · ${describeRelativeToBanker(openingDice.openWallSeat)}左起第 ${openingDice.startStackFromLeft} 堆抓牌（余 ${liveDisplayWallCount} 张）`;
+      return `掷出 ${d1} + ${d2} = ${openingDice.sum} 点 · 翻出百搭 ${tileToZhName(view.baida)} · 抓牌中（余 ${liveDisplayWallCount} 张）`;
     }
     if (intro.stage === 'flip_baida') {
       return `${describeRelativeToBanker(openingDice.baidaWallSeat)}右起第 ${openingDice.baidaStackFromRight} 堆翻出百搭：${tileToZhName(view.baida)}`;
     }
     return null;
   })();
+
+  // 电脑端在「按住说话」模式下支持按住空格键快捷讲话
+  useEffect(() => {
+    if (!isMultiplayer || voiceChat.micMode !== 'ptt') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+      voiceChat.setPttPressed(true);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      voiceChat.setPttPressed(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [isMultiplayer, voiceChat]);
 
   // 重置选牌与提示状态
   useEffect(() => {
@@ -248,25 +271,30 @@ export const GameTable: React.FC<GameTableProps> = ({
       if (ev.kind === 'pong') picked = { text: '碰！', seq: ev.seq };
       else if (ev.kind === 'ming_kong' || ev.kind === 'an_kong' || ev.kind === 'bu_kong') {
         picked = { text: '杠！', seq: ev.seq };
-      } else if (ev.kind === 'win') picked = { text: '自摸！', seq: ev.seq };
-      else if (ev.kind === 'rob_kong') picked = { text: '抢杠胡！', seq: ev.seq };
+      } else if (ev.kind === 'win') {
+        picked = { text: resolveWinAnnouncement(view.settlement).bannerText, seq: ev.seq };
+      } else if (ev.kind === 'rob_kong') picked = { text: '抢杠胡！', seq: ev.seq };
       else if (ev.kind === 'draw_game') picked = { text: '流局', seq: ev.seq };
     }
     if (!picked) return;
     setBannerState(picked);
-    const t = setTimeout(() => setBannerState(null), 1150);
+    const t = setTimeout(() => setBannerState(null), 1350);
     return () => clearTimeout(t);
-  }, [view.roomId, view.roundNumber, view.lastEvent?.seq, view.recentEvents]);
+  }, [view.roomId, view.roundNumber, view.lastEvent?.seq, view.recentEvents, view.settlement]);
 
-  // 倒计时刷新 + 最后 5 秒木鱼滴答预警音
+  // 倒计时刷新 + 最后 5 秒木鱼滴答预警音（暂停或开局发牌期冻结不倒数）
   useEffect(() => {
     if (view.remainingMs === null || view.phase === 'FINISHED') {
       setCountdownSec(null);
       lastTickSecRef.current = null;
       return;
     }
+    if (isPaused) {
+      setCountdownSec(Math.max(0, Math.ceil(view.remainingMs / 1000)));
+      return;
+    }
     const deadline = Date.now() + view.remainingMs;
-    const isMyPromptActive = isMyTurn || Boolean(view.askingPrompt);
+    const isMyPromptActive = !introActive && (isMyTurn || Boolean(view.askingPrompt));
     const tick = () => {
       const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
       setCountdownSec(sec);
@@ -278,7 +306,7 @@ export const GameTable: React.FC<GameTableProps> = ({
     tick();
     const timer = setInterval(tick, 250);
     return () => clearInterval(timer);
-  }, [view.remainingMs, view.phase, view.turn, view.lastEvent?.seq, isMyTurn, view.askingPrompt]);
+  }, [view.remainingMs, view.phase, view.turn, view.lastEvent?.seq, isMyTurn, view.askingPrompt, isPaused, introActive]);
 
   // 实时残张计数（用于听牌提示显示剩余活张）
   const remainingCounts = useMemo(() => computeRemainingCounts(view), [view]);
@@ -295,6 +323,14 @@ export const GameTable: React.FC<GameTableProps> = ({
     }
     return raw;
   }, [me.hand, me.lastDrawnTile]);
+
+  // 开局抓牌阶段采用真实未排序抓牌顺序（防止前4张总全是万子），抓完进入 done 自动理牌为 displayHand
+  const dealingHand = useMemo(() => {
+    if (me.initialDealHand && me.initialDealHand.length > 0) {
+      return me.initialDealHand;
+    }
+    return displayHand;
+  }, [me.initialDealHand, displayHand]);
 
   const selectedTile: Tile | null =
     selectedIdx !== null && selectedIdx < displayHand.length ? displayHand[selectedIdx] : null;
@@ -364,7 +400,7 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   const handleTileClick = (idx: number) => {
     audioEngine.unlock();
-    if (!isMyTurn || me.autoBot) return;
+    if (!isMyTurn || me.autoBot || isPaused) return;
     if (selectedIdx === idx) {
       const tile = displayHand[idx];
       onAction({ type: 'DISCARD', tile });
@@ -376,7 +412,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   };
 
   const handleTileDoubleClick = (idx: number) => {
-    if (!isMyTurn || me.autoBot) return;
+    if (!isMyTurn || me.autoBot || isPaused) return;
     const tile = displayHand[idx];
     onAction({ type: 'DISCARD', tile });
     setSelectedIdx(null);
@@ -449,14 +485,21 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   const renderSeatPlate = (seat: Seat, pos: 'top' | 'left' | 'right' | 'bottom') => {
     const s = view.seats[seat];
-    const active = !introActive && view.phase === 'PLAYING' && view.turn === seat;
+    const active = !introActive && !isPaused && view.phase === 'PLAYING' && view.turn === seat;
     const isBanker = view.banker === seat;
     const shownHandCount = introActive ? introSeatCounts[seat] : s.handCount;
     const personality = s.isBot ? s.botPersonality : undefined;
     const clickable = Boolean(personality);
+    const isSelfSeat = seat === mySeat;
+    const canMuteThis = isMultiplayer && !s.isBot && !isSelfSeat;
+    const isMuted = canMuteThis && voiceChat.mutedSeats.includes(seat);
+    const isSpeaking =
+      isMultiplayer &&
+      !s.isBot &&
+      ((isSelfSeat && voiceChat.localTalking) || voiceChat.speakingSeats.includes(seat));
     return (
       <div
-        className={`seat-plate seat-plate-${pos} ${active ? 'active-turn' : ''} ${clickable ? 'is-clickable' : ''}`}
+        className={`seat-plate seat-plate-${pos} ${active ? 'active-turn' : ''} ${clickable ? 'is-clickable' : ''} ${isSpeaking ? 'voice-speaking' : ''}`}
         onClick={clickable ? () => setInspectBotSeat(seat) : undefined}
         title={
           personality
@@ -475,6 +518,19 @@ export const GameTable: React.FC<GameTableProps> = ({
               </span>
             ) : (
               s.isBot && <span className="bot-mini-tag">AI</span>
+            )}
+            {canMuteThis && (
+              <button
+                type="button"
+                className={`plate-mute-btn ${isMuted ? 'is-muted' : ''}`}
+                title={isMuted ? '点击取消静音该玩家' : '点击静音该玩家语音'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  voiceChat.toggleMuteSeat(seat);
+                }}
+              >
+                {isMuted ? '🔇' : isSpeaking ? '🔊' : '🔈'}
+              </button>
             )}
             {!s.isOnline && !s.isBot && <span className="offline-tag">离线</span>}
           </div>
@@ -515,6 +571,7 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   const showPromptBar =
     !introActive &&
+    !isPaused &&
     !me.autoBot &&
     ((view.phase === 'ASKING' && view.askingPrompt !== null) ||
       (isMyTurn && view.selfPrompt !== null));
@@ -565,13 +622,24 @@ export const GameTable: React.FC<GameTableProps> = ({
               💡 规则提示
             </button>
           )}
-          <button
-            className={`btn btn-xs ${me.autoBot ? 'btn-accent' : 'btn-ghost'}`}
-            onClick={() => onSend({ type: 'SET_AUTO_BOT', enabled: !me.autoBot })}
-          >
-            {me.autoBot ? '取消托管' : '🤖 托管'}
-          </button>
-          {view.seats.filter((s) => !s.isBot).length <= 1 && (
+          {!isMultiplayer ? (
+            <button
+              className={`btn btn-xs ${me.autoBot ? 'btn-accent' : 'btn-ghost'}`}
+              onClick={() => onSend({ type: 'SET_AUTO_BOT', enabled: !me.autoBot })}
+            >
+              {me.autoBot ? '取消托管' : '🤖 托管'}
+            </button>
+          ) : (
+            view.phase !== 'FINISHED' && (
+              <button
+                className={`btn btn-xs ${isPaused ? 'btn-gold' : 'btn-ghost'}`}
+                onClick={() => onSend({ type: 'SET_PAUSED', paused: !isPaused })}
+              >
+                {isPaused ? '▶ 继续' : '⏸ 暂停'}
+              </button>
+            )
+          )}
+          {!isMultiplayer && (
             <button
               className={`btn btn-xs ${view.debugOpenHands ? 'btn-jade' : 'btn-ghost'}`}
               title="切换明牌视角（仅单机练习可用）"
@@ -620,13 +688,14 @@ export const GameTable: React.FC<GameTableProps> = ({
             skin={settings.skin}
             tileStyle={settings.tileStyle}
             displayHand={displayHand}
+            dealingHand={dealingHand}
             intro={intro}
             selectedIdx={selectedIdx}
             selectedTile={selectedTile}
             recommendedTile={recommendedTile}
             tingDiscardTiles={tingDiscardTiles}
             countdownSec={countdownSec}
-            canInteract={!introActive && isMyTurn && !me.autoBot}
+            canInteract={!introActive && !isPaused && isMyTurn && !me.autoBot}
             onSelectIndex={handle3DSelect}
             onDiscardTile={handle3DDiscard}
             onWebglError={() => onUpdateSettings({ viewMode: '2d' })}
@@ -645,14 +714,19 @@ export const GameTable: React.FC<GameTableProps> = ({
           <div className="hud-3d-bottom-left">{renderSeatPlate(mySeat, 'bottom')}</div>
 
           <div className="hud-3d-bottom-right">
+            {!introActive && !isPaused && countdownSec !== null && view.phase !== 'FINISHED' && (
+              <span className={`cue-timer-pill ${countdownSec <= 3 ? 'urgent' : ''}`}>
+                ⏱ {countdownSec}s
+              </span>
+            )}
             {introActive ? (
               <span className="cue-tag cue-active">
                 {intro.stage === 'dice'
                   ? '庄家掷骰子…'
-                  : intro.stage === 'dealing'
-                    ? '起手抓牌中…'
-                    : '翻开本局百搭…'}
+                  : '翻百搭并抓牌中…'}
               </span>
+            ) : isPaused ? (
+              <span className="cue-tag">⏸ 已暂停</span>
             ) : me.autoBot ? (
               <span className="cue-tag cue-bot">🤖 规则托管中</span>
             ) : isMyTurn ? (
@@ -713,6 +787,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <MahjongTile tile={view.askingPrompt.tile} size="mini" />
                     <span>
                       {view.askingPrompt.reason === 'rob_kong' ? '可抢杠' : '目标牌'}
+                      {countdownSec !== null ? ` · ${countdownSec}s` : ''}
                     </span>
                   </div>
                   {view.askingPrompt.actions.includes('win') && (
@@ -915,6 +990,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <MahjongTile tile={view.askingPrompt.tile} size="mini" />
                   <span>
                     {view.askingPrompt.reason === 'rob_kong' ? '可抢杠' : '目标牌'}
+                    {countdownSec !== null ? ` · ${countdownSec}s` : ''}
                   </span>
                 </div>
                 {view.askingPrompt.actions.includes('win') && (
@@ -1015,9 +1091,9 @@ export const GameTable: React.FC<GameTableProps> = ({
         </div>
 
         <div className="my-hand-dock">
-          {(intro.stage === 'done' || intro.stage === 'flip_baida'
+          {(intro.stage === 'done'
             ? displayHand
-            : displayHand.slice(0, introSeatCounts[mySeat])
+            : dealingHand.slice(0, introSeatCounts[mySeat])
           ).map((tile, idx) => {
             const isJustDrawn =
               !introActive &&
@@ -1036,7 +1112,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   selected={!introActive && selectedIdx === idx}
                   recommended={!introActive && recommendedTile === tile}
                   isJustDrawn={isJustDrawn}
-                  disabled={introActive || !isMyTurn || me.autoBot}
+                  disabled={introActive || isPaused || !isMyTurn || me.autoBot}
                   onClick={() => handleTileClick(idx)}
                   onDoubleClick={() => handleTileDoubleClick(idx)}
                 />
@@ -1128,6 +1204,76 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
         );
       })()}
+
+      {/* 多人真人模式：悬浮语音聊天控制条（自由麦 / 按住说话） */}
+      {isMultiplayer && (
+        <div className="table-voice-dock">
+          <div className="voice-mode-pills compact">
+            <button
+              type="button"
+              className={`voice-pill ${voiceChat.micMode === 'off' ? 'active' : ''}`}
+              title="关闭麦克风"
+              onClick={() => void voiceChat.setMicMode('off')}
+            >
+              🔇 闭麦
+            </button>
+            <button
+              type="button"
+              className={`voice-pill ${voiceChat.micMode === 'open' ? 'active open' : ''}`}
+              title="开启自由麦（说话自动传输）"
+              onClick={() => void voiceChat.setMicMode('open')}
+            >
+              🎙 自由麦
+            </button>
+            <button
+              type="button"
+              className={`voice-pill ${voiceChat.micMode === 'ptt' ? 'active ptt' : ''}`}
+              title="切换到按住说话模式（电脑端可按住空格键）"
+              onClick={() => void voiceChat.setMicMode('ptt')}
+            >
+              👆 按住说
+            </button>
+          </div>
+          {voiceChat.micMode === 'ptt' && (
+            <button
+              type="button"
+              className={`btn btn-xs ptt-hold-btn ${voiceChat.pttPressed ? 'talking' : ''}`}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                voiceChat.setPttPressed(true);
+              }}
+              onPointerUp={() => voiceChat.setPttPressed(false)}
+              onPointerCancel={() => voiceChat.setPttPressed(false)}
+            >
+              {voiceChat.pttPressed ? '🟢 说话中…' : '🎤 按住说话'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 多人真人模式暂停遮罩（暂停后任意真人均可点击继续） */}
+      {view.pausedBy && view.phase !== 'FINISHED' && (
+        <div className="modal-backdrop pause-backdrop">
+          <div className="modal-card modal-sm pause-card">
+            <div className="modal-head">
+              <h3 className="serif">⏸ 对局已暂停</h3>
+            </div>
+            <div className="modal-body">
+              <p>
+                <strong>{view.pausedBy.name}</strong> 暂停了本局对局。倒计时已冻结，任意玩家点击下方按钮即可继续。
+              </p>
+            </div>
+            <div className="modal-foot">
+              <button
+                className="btn btn-gold btn-lg"
+                onClick={() => onSend({ type: 'SET_PAUSED', paused: false })}
+              >
+                ▶ 继续对局
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 解散投票弹窗 */}
       {view.voteDissolve && (

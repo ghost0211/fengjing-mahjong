@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
+import { decideBotAction } from '@fengjing/game-core';
 import type { ServerMessage } from '@fengjing/protocol';
 import { startMahjongServer } from '../server.js';
 
@@ -90,9 +91,49 @@ describe('枫泾麻将 Node 联机服务端端到端测试', () => {
 
       await c1.waitFor((m) => m.type === 'GAME_STATE' && m.view.phase === 'PLAYING');
 
-      // 两名真人都开启本地规则托管，让整局跑完并验证落库
+      // 1. 多人真人局禁止开启 AI 托管
       c1.ws.send(JSON.stringify({ type: 'SET_AUTO_BOT', enabled: true }));
-      c2.ws.send(JSON.stringify({ type: 'SET_AUTO_BOT', enabled: true }));
+      const errAuto = await c1.waitFor(
+        (m) => m.type === 'ACTION_ERROR' && m.code === 'AUTO_BOT_FORBIDDEN_MULTIPLAYER',
+      );
+      assert.equal(errAuto.type, 'ACTION_ERROR');
+
+      // 2. 验证真人暂停 & 另一名玩家可继续对局
+      c1.ws.send(JSON.stringify({ type: 'SET_PAUSED', paused: true }));
+      const pausedState = await c2.waitFor(
+        (m) => m.type === 'GAME_STATE' && m.view.pausedBy?.seat === 0,
+      );
+      assert.equal(pausedState.type, 'GAME_STATE');
+      c2.ws.send(JSON.stringify({ type: 'SET_PAUSED', paused: false }));
+      await c1.waitFor((m) => m.type === 'GAME_STATE' && m.view.pausedBy === null && m.view.phase === 'PLAYING');
+
+      // 3. 验证语音帧在真人玩家间实时中继
+      c1.ws.send(JSON.stringify({ type: 'VOICE_FRAME', seq: 1, sampleRate: 16000, data: 'AAAA' }));
+      const voiceRx = await c2.waitFor(
+        (m) => m.type === 'VOICE_FRAME' && m.fromSeat === 0 && m.data === 'AAAA',
+      );
+      assert.equal(voiceRx.type, 'VOICE_FRAME');
+
+      // 4. 模拟两名真人按状态陆续出牌完赛并验证落库
+      const driveHuman = (client: typeof c1) => {
+        const handler = (raw: WebSocket.RawData) => {
+          const m = JSON.parse(raw.toString('utf8')) as ServerMessage;
+          if (m.type !== 'GAME_STATE' || m.view.phase === 'FINISHED') return;
+          const act = decideBotAction(m.view, 'standard');
+          if (act) {
+            client.ws.send(JSON.stringify({ type: 'GAME_ACTION', action: act }));
+          }
+        };
+        client.ws.on('message', handler);
+        // 触发当前回合
+        const latest = [...client.msgs].reverse().find((m) => m.type === 'GAME_STATE');
+        if (latest && latest.type === 'GAME_STATE' && latest.view.phase !== 'FINISHED') {
+          const act = decideBotAction(latest.view, 'standard');
+          if (act) client.ws.send(JSON.stringify({ type: 'GAME_ACTION', action: act }));
+        }
+      };
+      driveHuman(c1);
+      driveHuman(c2);
 
       const doneMsg = await c1.waitFor(
         (m) => m.type === 'GAME_STATE' && m.view.phase === 'FINISHED',

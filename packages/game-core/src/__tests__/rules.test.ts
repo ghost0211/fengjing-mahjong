@@ -84,7 +84,7 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
     assert.equal(computeStandardShanten(hand13, 0, Red), 0);
   });
 
-  it('修复旧漏洞 #3：大吊车（单吊）为 8 倍，有百搭 8 分、无百搭 16 勒子，与清一色完全一致', () => {
+  it('大吊车本身 ×2 且因禁吃必然同时构成碰碰胡 ×4，有百搭 1×4×2=8、无百搭 16 勒子', () => {
     const melds: Meld[] = [
       { type: 'pong', tile: Man1, fromSeat: 1 },
       { type: 'pong', tile: Pin2, fromSeat: 2 },
@@ -92,21 +92,43 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
       { type: 'an_kong', tile: East, fromSeat: null },
     ];
 
-    // 大吊车 + 1 百搭 = 8 分（不与碰碰胡重复叠乘）
+    // 大吊车 + 1 百搭 = 碰碰胡(×4) × 大吊车(×2) = 8 分
     const withBaida = calculateScore([South, Red], melds, Red, {
       isZimo: true, isKongBloom: false, isRobbingKong: false, isTianHu: false, isDiHu: false, winningTile: South,
     });
     assert.equal(withBaida.totalMultiplier, 8);
     assert.equal(withBaida.isLezi, false);
-    assert.ok(withBaida.fanItems.some((f) => f.key === 'DanDiao' && f.multiplier === 8));
-    assert.ok(!withBaida.fanItems.some((f) => f.key === 'PengPengHu'));
+    assert.ok(withBaida.fanItems.some((f) => f.key === 'PengPengHu' && f.multiplier === 4));
+    assert.ok(withBaida.fanItems.some((f) => f.key === 'DanDiao' && f.multiplier === 2));
 
-    // 大吊车 + 无百搭 = 8 × 2 = 16 勒子
+    // 大吊车 + 无百搭 = 碰碰胡(×4) × 大吊车(×2) × 无百搭(×2) = 16 勒子
     const noBaida = calculateScore([South, South], melds, Red, {
       isZimo: true, isKongBloom: false, isRobbingKong: false, isTianHu: false, isDiHu: false, winningTile: South,
     });
     assert.equal(noBaida.totalMultiplier, 16);
     assert.equal(noBaida.isLezi, true);
+    assert.ok(noBaida.fanItems.some((f) => f.key === 'PengPengHu' && f.multiplier === 4));
+    assert.ok(noBaida.fanItems.some((f) => f.key === 'DanDiao' && f.multiplier === 2));
+    assert.ok(noBaida.fanItems.some((f) => f.key === 'NoBaida' && f.multiplier === 2));
+
+    // 普通碰碰胡（非大吊车）：有百搭 4 分，无百搭 8 分
+    const pongWithBaida = calculateScore(
+      [Man1, Man1, Man1, Pin2, Pin2, Pin2, Sou3, Sou3, Sou3, East, East, South, South, Red],
+      [],
+      Red,
+      { isZimo: true, isKongBloom: false, isRobbingKong: false, isTianHu: false, isDiHu: false, winningTile: East },
+    );
+    assert.equal(pongWithBaida.totalMultiplier, 4);
+    assert.ok(pongWithBaida.fanItems.some((f) => f.key === 'PengPengHu' && f.multiplier === 4));
+    assert.ok(!pongWithBaida.fanItems.some((f) => f.key === 'DanDiao'));
+
+    const pongNoBaida = calculateScore(
+      [Man1, Man1, Man1, Pin2, Pin2, Pin2, Sou3, Sou3, Sou3, East, East, East, South, South],
+      [],
+      Red,
+      { isZimo: true, isKongBloom: false, isRobbingKong: false, isTianHu: false, isDiHu: false, winningTile: South },
+    );
+    assert.equal(pongNoBaida.totalMultiplier, 8);
 
     // 对比清一色：有百搭 8 分，无百搭 16 勒子
     const qingWithBaida = calculateScore(
@@ -490,5 +512,24 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
     assert.equal(stB.phase, 'FINISHED');
     assert.equal(stB.settlement?.winnerSeat, 1);
     assert.ok(stB.settlement?.fanItems.some((f) => f.key === 'KongBloom'));
+  });
+
+  it('起手真实抓牌顺序 initialDealHand 均匀随机（修复前4张总全是万子的排序展示偏差）', () => {
+    let first4Man = 0;
+    let next8Man = 0;
+    const rounds = 1000;
+    for (let i = 1; i <= rounds; i++) {
+      const st = createRoundState(makeSeats(), { seed: i * 17 });
+      const deal = st.players[0].initialDealHand;
+      assert.equal(deal.length, 14);
+      // 校验 initialDealHand 与排序后 hand 包含完全一致的多重集
+      assert.deepEqual([...deal].sort((a, b) => a - b), [...st.players[0].hand].sort((a, b) => a - b));
+      first4Man += deal.slice(0, 4).filter((t) => t >= Man1 && t <= Man9).length;
+      next8Man += deal.slice(4, 12).filter((t) => t >= Man1 && t <= Man9).length;
+    }
+    const rateFirst4 = first4Man / (rounds * 4);
+    const rateNext8 = next8Man / (rounds * 8);
+    // 理论值 9/34 ≈ 0.2647，前4张与后8张万子比例应基本一致（误差 < 0.04）
+    assert.ok(Math.abs(rateFirst4 - rateNext8) < 0.04, `分布应均匀: first4=${rateFirst4.toFixed(3)}, next8=${rateNext8.toFixed(3)}`);
   });
 });

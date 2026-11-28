@@ -1,9 +1,11 @@
 package com.fengjing.mahjong;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -41,6 +43,7 @@ public class MainActivity extends Activity {
     private static final String VIRTUAL_HOST = "appassets.fengjing.local";
     private static final String START_URL = "http://" + VIRTUAL_HOST + "/index.html";
     private static final String ASSET_PREFIX = "www/";
+    private static final int REQ_RECORD_AUDIO = 3091;
 
     private WebView webView;
     private long lastBackPressMs = 0L;
@@ -48,6 +51,7 @@ public class MainActivity extends Activity {
     private HotUpdateManager hotUpdateManager;
     private LanDiscoveryManager lanDiscovery;
     private LanHostServer lanHostServer;
+    private VoiceMicCapture voiceMicCapture;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -65,6 +69,7 @@ public class MainActivity extends Activity {
         hotUpdateManager = new HotUpdateManager(this);
         lanDiscovery = new LanDiscoveryManager(this);
         lanHostServer = new LanHostServer(this, hotUpdateManager, roomsJson -> lanDiscovery.updateRoomsSnapshot(roomsJson));
+        voiceMicCapture = new VoiceMicCapture();
 
         webView = new WebView(this);
         webView.setBackgroundColor(0xFF091310);
@@ -155,6 +160,10 @@ public class MainActivity extends Activity {
         if (lanDiscovery != null) {
             lanDiscovery.dispose();
             lanDiscovery = null;
+        }
+        if (voiceMicCapture != null) {
+            voiceMicCapture.stop();
+            voiceMicCapture = null;
         }
         LanForegroundService.stop(this);
         if (webView != null) {
@@ -264,6 +273,78 @@ public class MainActivity extends Activity {
                 webView.loadUrl(START_URL);
             }
         });
+    }
+
+    String requestAndStartVoiceMic() {
+        if (voiceMicCapture == null) return "语音采集器未初始化";
+        if (voiceMicCapture.isRunning()) return "OK";
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_RECORD_AUDIO));
+            return "PENDING_PERMISSION";
+        }
+        return startVoiceMicInternal();
+    }
+
+    private String startVoiceMicInternal() {
+        if (voiceMicCapture == null) return "语音采集器未初始化";
+        final String[] errHolder = new String[1];
+        boolean ok = voiceMicCapture.start(new VoiceMicCapture.FrameListener() {
+            @Override
+            public void onFrame(String base64Adpcm, float rms) {
+                runOnUiThread(() -> {
+                    if (webView != null) {
+                        webView.evaluateJavascript(
+                            "window.__fengjingOnMicFrame && window.__fengjingOnMicFrame('" + base64Adpcm + "'," + rms + ");",
+                            null
+                        );
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String message) {
+                errHolder[0] = message;
+            }
+        });
+        return ok ? "OK" : (errHolder[0] != null ? errHolder[0] : "麦克风启动失败");
+    }
+
+    void stopVoiceMic() {
+        if (voiceMicCapture != null) {
+            voiceMicCapture.stop();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO) {
+            boolean granted = grantResults != null
+                && grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            String err = "";
+            if (granted) {
+                String st = startVoiceMicInternal();
+                if (!"OK".equals(st)) {
+                    granted = false;
+                    err = st;
+                }
+            } else {
+                err = "用户拒绝了麦克风权限";
+            }
+            final boolean finalGranted = granted;
+            final String safeErr = err.replace("\\", "\\\\").replace("'", "\\'");
+            runOnUiThread(() -> {
+                if (webView != null) {
+                    webView.evaluateJavascript(
+                        "window.__fengjingOnMicPermission && window.__fengjingOnMicPermission("
+                            + (finalGranted ? "true" : "false") + ",'" + safeErr + "');",
+                        null
+                    );
+                }
+            });
+        }
     }
 
     private static final class AndroidBridge {
@@ -419,6 +500,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getDiscoveredLanHostsJson() {
             return discovery.getDiscoveredHostsJson();
+        }
+
+        @JavascriptInterface
+        public String startVoiceMic() {
+            return activity.requestAndStartVoiceMic();
+        }
+
+        @JavascriptInterface
+        public void stopVoiceMic() {
+            activity.stopVoiceMic();
         }
 
         @JavascriptInterface

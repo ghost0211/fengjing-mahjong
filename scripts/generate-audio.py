@@ -7,6 +7,7 @@
 """
 
 import asyncio
+import json
 import math
 import os
 import random
@@ -14,6 +15,8 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import urllib.parse
+import urllib.request
 import wave
 from pathlib import Path
 
@@ -44,9 +47,31 @@ VOICE_LINES: dict[str, str] = {
     "dihu": "地胡！",
     "lezi": "勒子！",
     "liuju": "流局",
+    # 单番型胡牌配音
+    "pengpenghu": "碰碰胡！",
+    "qingyise": "清一色！",
+    "dadiaoche": "大吊车！",
+    "quanfengxiang": "全风向！",
+    "gangkai": "杠上开花！",
+    "sanbaida": "三百搭！",
+    "wubaida": "无百搭自摸！",
+    # 高频组合番型胡牌配音
+    "qingyise_pengpenghu": "清一色碰碰胡！",
+    "qingyise_dadiaoche": "清一色大吊车！",
+    "qingyise_gangkai": "清一色杠开！",
+    "qingyise_sanbaida": "清一色三百搭！",
+    "pengpenghu_gangkai": "碰碰胡杠开！",
+    "dadiaoche_gangkai": "大吊车杠开！",
+    "quanfengxiang_gangkai": "全风向杠开！",
+    "sanbaida_gangkai": "三百搭杠开！",
+    "qingyise_pengpenghu_gangkai": "清一色碰碰胡杠开！",
+    "qingyise_dadiaoche_gangkai": "清一色大吊车杠开！",
+    "wubaida_qingyise": "无百搭清一色！",
+    "wubaida_dadiaoche": "无百搭大吊车！",
+    "wubaida_pengpenghu": "无百搭碰碰胡！",
 }
 
-# 6 套风格鲜明的原创神经网络中文语音（3 男 3 女，含特色方言，保证 4 人同桌每人声音各不相同！）
+# 6 套神经网络普通话/东北/女声 + 1 套地道吴语上海话（shanghai）
 VOICES: dict[str, tuple[str, str, str]] = {
     "male": ("zh-CN-YunjianNeural", "+10%", "-2Hz"),          # 云健 · 沉稳豪迈男
     "female": ("zh-CN-XiaoxiaoNeural", "+10%", "+2Hz"),       # 晓晓 · 温婉江南女
@@ -55,6 +80,49 @@ VOICES: dict[str, tuple[str, str, str]] = {
     "xiaoyi": ("zh-CN-XiaoyiNeural", "+10%", "+3Hz"),         # 晓伊 · 灵动俏皮女
     "dongbei": ("zh-CN-liaoning-XiaobeiNeural", "+8%", "+0Hz"),  # 晓北 · 爽朗东北姐
 }
+
+SHANGHAI_TTS_BASE = "https://cjangcjengh-shanghainese-tts.hf.space"
+
+
+def synth_one_shanghai_sync(tmp_dir: Path, key: str, text: str, skip_existing: bool = True) -> None:
+    out_mp3 = SOUND_ROOT / "shanghai" / f"{key}.mp3"
+    if skip_existing and out_mp3.exists() and out_mp3.stat().st_size > 400:
+        return
+    clean_text = text.replace("！", "").replace("!", "").strip()
+    speed = 1.12 if len(clean_text) <= 3 else 1.06
+    raw_wav = tmp_dir / f"shanghai_{key}.wav"
+    for attempt in range(4):
+        try:
+            req = urllib.request.Request(
+                f"{SHANGHAI_TTS_BASE}/api/predict",
+                data=json.dumps({"fn_index": 1, "data": [clean_text, False, speed]}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"},
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                res = json.loads(resp.read().decode("utf-8"))
+            remote_name = res["data"][0]["name"]
+            file_url = f"{SHANGHAI_TTS_BASE}/file={urllib.parse.quote(remote_name, safe='/')}"
+            with urllib.request.urlopen(file_url, timeout=20) as fresp:
+                raw_wav.write_bytes(fresp.read())
+            ffmpeg_trim_to_mp3(raw_wav, out_mp3, bitrate="36k", trim_silence=True)
+            return
+        except Exception as err:
+            if attempt == 3:
+                raise RuntimeError(f"上海话合成失败 [{key}={clean_text}]: {err}") from err
+            import time
+            time.sleep(1.0 * (attempt + 1))
+
+
+async def generate_shanghai_voice(tmp_dir: Path, skip_existing: bool = True) -> None:
+    print(f"[Voice-SH] 开始合成地道沪语（上海话）语音包 ({len(VOICE_LINES)} 条，skip_existing={skip_existing})...")
+    sem = asyncio.Semaphore(3)
+
+    async def run_one(k: str, t: str) -> None:
+        async with sem:
+            await asyncio.to_thread(synth_one_shanghai_sync, tmp_dir, k, t, skip_existing)
+
+    await asyncio.gather(*(run_one(k, t) for k, t in VOICE_LINES.items()))
+    print(f"[Voice-SH] 沪语语音包就绪：{len(VOICE_LINES)} 条 MP3")
 
 
 def ffmpeg_trim_to_mp3(src: Path, dst: Path, bitrate: str = "48k", trim_silence: bool = True) -> None:
@@ -95,8 +163,38 @@ async def synth_one_voice(
         return
     async with sem:
         raw_mp3 = tmp_dir / f"{pack_id}_{key}.raw.mp3"
-        # 动作词节奏更干脆
-        use_rate = "+16%" if key in {"peng", "gang", "angang", "bugang", "hu", "zimo", "qianggang", "lezi"} else rate
+        # 动作词与番型播报节奏更干脆有力
+        use_rate = (
+            "+16%"
+            if key in {"peng", "gang", "angang", "bugang", "hu", "zimo", "qianggang", "lezi"}
+            else "+12%"
+            if key
+            in {
+                "tianhu",
+                "dihu",
+                "pengpenghu",
+                "qingyise",
+                "dadiaoche",
+                "quanfengxiang",
+                "gangkai",
+                "sanbaida",
+                "wubaida",
+                "qingyise_pengpenghu",
+                "qingyise_dadiaoche",
+                "qingyise_gangkai",
+                "qingyise_sanbaida",
+                "pengpenghu_gangkai",
+                "dadiaoche_gangkai",
+                "quanfengxiang_gangkai",
+                "sanbaida_gangkai",
+                "qingyise_pengpenghu_gangkai",
+                "qingyise_dadiaoche_gangkai",
+                "wubaida_qingyise",
+                "wubaida_dadiaoche",
+                "wubaida_pengpenghu",
+            }
+            else rate
+        )
         for attempt in range(3):
             try:
                 comm = edge_tts.Communicate(text=text, voice=voice_id, rate=use_rate, pitch=pitch)
@@ -524,17 +622,20 @@ def generate_all_sfx(tmp_dir: Path) -> None:
 
 async def main() -> None:
     force = "--force" in os.sys.argv
-    for sub in (*VOICES.keys(), "sfx"):
+    shanghai_only = "--shanghai-only" in os.sys.argv
+    for sub in (*VOICES.keys(), "shanghai", "sfx"):
         target = SOUND_ROOT / sub
-        if force and target.exists():
+        if force and (not shanghai_only or sub == "shanghai") and target.exists():
             shutil.rmtree(target)
         target.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="fengjing_audio_") as td:
         tmp = Path(td)
-        await generate_all_voices(tmp, skip_existing=not force)
+        if not shanghai_only:
+            await generate_all_voices(tmp, skip_existing=not force)
+        await generate_shanghai_voice(tmp, skip_existing=not force)
         sfx_dir = SOUND_ROOT / "sfx"
-        if force or len(list(sfx_dir.glob("*.mp3"))) < 22:
+        if not shanghai_only and (force or len(list(sfx_dir.glob("*.mp3"))) < 22):
             generate_all_sfx(tmp)
         else:
             print("[SFX] 已有 22 组拟真麻将音效，跳过重生成（传 --force 可全量重做）")

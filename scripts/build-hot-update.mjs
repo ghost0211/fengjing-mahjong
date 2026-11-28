@@ -24,15 +24,15 @@ const tauriConf = JSON.parse(
   readFileSync(join(repoRoot, 'apps/desktop/src-tauri/tauri.conf.json'), 'utf8'),
 );
 
-const rawVersion = (process.env.RELEASE_VERSION || process.env.GITHUB_REF_NAME || tauriConf.version || '2.2.0')
+const rawVersion = (process.env.RELEASE_VERSION || process.env.GITHUB_REF_NAME || tauriConf.version || '2.3.0')
   .trim()
   .replace(/^[vV]/, '');
 const tag = `v${rawVersion}`;
-const minNativeVersion = (process.env.MIN_NATIVE_VERSION || '2.2.0').trim().replace(/^[vV]/, '');
+const minNativeVersion = (process.env.MIN_NATIVE_VERSION || '2.3.0').trim().replace(/^[vV]/, '');
 const repo = process.env.GITHUB_REPOSITORY || 'ghost0211/fengjing-mahjong';
 const notes = (
   process.env.RELEASE_NOTES ||
-  `枫泾麻将 ${tag} 修复更新：\n• 修复碰牌后未出牌即可直接胡牌的严重规则漏洞（仍完整保留碰后接暗杠/补杠及杠上开花）；\n• 修复真人坐庄开局打出首张牌后下家机器人误卡 4.85 秒的节奏问题。`
+  `枫泾麻将 ${tag} 重大更新（含安卓语音聊天原生权限，建议更新安装新版）：\n• 新增互联网纯客户端 P2P 跨网组网（免云服务器，支持 6 位房号自动直连 + 微信离线口令兜底）；\n• 新增真人联机实时语音聊天（自由麦 / 按住说话 / 单独静音任意他人）；\n• 新增联机可调决策倒计时（出牌 10/15/20 秒、事件 5/7/10 秒，超时随机出牌）；\n• 真人局全面取消 AI 托管，新增随时暂停与任意人继续；\n• 新增地道沪语（上海话）全套语音包 + 120 条单番/组合番胡牌配音，修正大吊车 ×2（叠碰碰胡 ×4 合 ×8）与「全风向」命名；\n• 修复开局抓牌按已排序显示导致前 4 张易全万子的视觉偏差，掷骰后抓牌同时原地翻开百搭。`
 ).trim();
 
 mkdirSync(outDir, { recursive: true });
