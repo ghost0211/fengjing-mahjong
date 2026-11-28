@@ -32,7 +32,7 @@ const minNativeVersion = (process.env.MIN_NATIVE_VERSION || '2.3.0').trim().repl
 const repo = process.env.GITHUB_REPOSITORY || 'ghost0211/fengjing-mahjong';
 const notes = (
   process.env.RELEASE_NOTES ||
-  `枫泾麻将 ${tag} 重大更新（含安卓语音聊天原生权限，建议更新安装新版）：\n• 新增互联网纯客户端 P2P 跨网组网（免云服务器，支持 6 位房号自动直连 + 微信离线口令兜底）；\n• 新增真人联机实时语音聊天（自由麦 / 按住说话 / 单独静音任意他人）；\n• 新增联机可调决策倒计时（出牌 10/15/20 秒、事件 5/7/10 秒，超时随机出牌）；\n• 真人局全面取消 AI 托管，新增随时暂停与任意人继续；\n• 新增地道沪语（上海话）全套语音包 + 120 条单番/组合番胡牌配音，修正大吊车 ×2（叠碰碰胡 ×4 合 ×8）与「全风向」命名；\n• 修复开局抓牌按已排序显示导致前 4 张易全万子的视觉偏差，掷骰后抓牌同时原地翻开百搭。`
+  `枫泾麻将 ${tag} 热更新修复：\n• 修复微信离线口令直连（零云兜底）生成/解析口令时因 CompressionStream 背压死锁导致一直卡住的问题；\n• 修复安卓 WebView 点击复制口令/房号无法写入系统剪贴板的问题。`
 ).trim();
 
 mkdirSync(outDir, { recursive: true });

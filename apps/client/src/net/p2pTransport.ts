@@ -131,10 +131,11 @@ async function compressText(text: string): Promise<{ compressed: boolean; data: 
   if (typeof CompressionStream !== 'undefined') {
     try {
       const cs = new CompressionStream('deflate-raw');
+      // 必须先启动 readable 消费再写 writable，避免 Chromium / WebView TransformStream 背压死锁！
+      const readPromise = new Response(cs.readable).arrayBuffer();
       const writer = cs.writable.getWriter();
-      await writer.write(raw);
-      await writer.close();
-      const buf = await new Response(cs.readable).arrayBuffer();
+      const writePromise = writer.write(raw).then(() => writer.close());
+      const [buf] = await Promise.all([readPromise, writePromise]);
       return { compressed: true, data: new Uint8Array(buf) };
     } catch {
       // fallback raw
@@ -146,10 +147,12 @@ async function compressText(text: string): Promise<{ compressed: boolean; data: 
 async function decompressText(compressed: boolean, data: Uint8Array): Promise<string> {
   if (compressed && typeof DecompressionStream !== 'undefined') {
     const ds = new DecompressionStream('deflate-raw');
+    const readPromise = new Response(ds.readable).arrayBuffer();
     const writer = ds.writable.getWriter();
-    await writer.write(data as unknown as BufferSource);
-    await writer.close();
-    const buf = await new Response(ds.readable).arrayBuffer();
+    const writePromise = writer
+      .write(data as unknown as BufferSource)
+      .then(() => writer.close());
+    const [buf] = await Promise.all([readPromise, writePromise]);
     return new TextDecoder().decode(buf);
   }
   return new TextDecoder().decode(data);
