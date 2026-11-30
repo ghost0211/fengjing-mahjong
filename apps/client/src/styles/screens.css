@@ -2653,6 +2653,7 @@
 
   .hud-3d-top {
     top: 4px;
+    left: calc(50% - clamp(18px, 4.5vw, 44px));
   }
 
   .hud-3d-top .seat-plate {
@@ -2671,8 +2672,21 @@
 
   .hud-3d-left,
   .hud-3d-right {
-    top: max(48px, calc(var(--safe-top) + 38px));
+    top: max(19%, calc(var(--safe-top) + 48px));
     transform: none;
+  }
+
+  .hud-3d-left {
+    left: max(6px, var(--safe-left));
+  }
+
+  .hud-3d-right {
+    right: max(6px, var(--safe-right));
+  }
+
+  .hud-3d-left .bot-arch-tag,
+  .hud-3d-right .bot-arch-tag {
+    display: none;
   }
 
   .hud-3d-bottom-left,

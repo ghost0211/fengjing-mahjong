@@ -323,13 +323,13 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
 
       camera.aspect = aspect;
       // 横屏用较窄视角放大中央牌河，仍为整排手牌保留触控空间。
-      camera.fov = phoneLandscape ? 24 : 40;
+      camera.fov = phoneLandscape ? 14.2 : 40;
       camera.position.set(
         0,
-        (phoneLandscape ? 12.25 : 12.2) * narrowScale,
-        (phoneLandscape ? 22 : 15.2) * narrowScale,
+        (phoneLandscape ? 16.3 : 12.2) * narrowScale,
+        (phoneLandscape ? 34 : 15.2) * narrowScale,
       );
-      camera.lookAt(0, -0.2, phoneLandscape ? 1.05 : 1.55);
+      camera.lookAt(0, -0.2, phoneLandscape ? 0 : 1.55);
       camera.updateProjectionMatrix();
     };
     updateViewport();
