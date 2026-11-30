@@ -5,6 +5,8 @@
  * - 支持 SHA-256 完整性校验、原子目录覆写热更新，以及原生大版本安装包引导更新
  */
 
+import { isIosApp } from './iosApp.js';
+
 export const APP_BUILD_VERSION = '2.3.2';
 export const DEFAULT_RELEASE_REPO = 'ghost0211/fengjing-mahjong';
 export const DEFAULT_MANIFEST_URL = `https://github.com/${DEFAULT_RELEASE_REPO}/releases/latest/download/latest.json`;
@@ -13,7 +15,7 @@ export const RELEASE_PAGE_FALLBACK_URL = `https://github.com/${DEFAULT_RELEASE_R
 
 const SKIPPED_VERSION_KEY = 'fengjing_mahjong_skipped_update_ver';
 
-export type ClientPlatform = 'android' | 'windows' | 'web';
+export type ClientPlatform = 'android' | 'ios' | 'windows' | 'web';
 
 export interface AppVersionInfo {
   platform: ClientPlatform;
@@ -168,7 +170,7 @@ export async function getAppVersionInfo(): Promise<AppVersionInfo> {
   }
 
   return {
-    platform: 'web',
+    platform: isIosApp() ? 'ios' : 'web',
     nativeVersion: APP_BUILD_VERSION,
     bundleVersion: APP_BUILD_VERSION,
     hotActive: false,

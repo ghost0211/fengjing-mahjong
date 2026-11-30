@@ -96,6 +96,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [manualError, setManualError] = useState<string | null>(null);
 
   const isApk = isNativeLanHostSupported();
+  const isIos = updater.versionInfo.platform === 'ios';
   const effectiveServerUrl =
     customServer.trim() ||
     settings.serverUrl.trim() ||
@@ -127,6 +128,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       setJoinModalOpen(false);
       return;
     }
+    if (isIos && !customServer.trim()) return;
     if (customServer.trim() !== settings.serverUrl) {
       onUpdateSettings({ serverUrl: customServer.trim() });
     }
@@ -153,6 +155,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   };
 
   const openJoinModal = (initialTab: 'p2p' | 'lan' | 'manual' = 'p2p') => {
+    if (isIos) setCustomServer(settings.serverUrl);
     setJoinTab(initialTab);
     setManualError(null);
     setJoinModalOpen(true);
@@ -217,32 +220,34 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             {stats.total > 0 && <em className="nav-count-dot">{stats.total}</em>}
           </button>
 
-          <button
-            className="nav-glass-btn nav-update-btn"
-            onClick={() => {
-              if (updater.hasAvailableUpdate) {
-                updater.openModal();
-              } else {
-                void updater.checkNow({ silent: false });
-              }
-            }}
-            title={`当前版本 v${updater.versionInfo.bundleVersion}，点击检查热更新`}
-          >
-            <svg viewBox="0 0 24 24" className="ui-svg-icon" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8Zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3Z"
-              />
-            </svg>
-            <span>
-              {updater.checking
-                ? '检查中'
-                : updater.hasAvailableUpdate
-                  ? '有更新'
-                  : `v${updater.versionInfo.bundleVersion}`}
-            </span>
-            {updater.hasAvailableUpdate && <em className="nav-update-dot" aria-hidden="true" />}
-          </button>
+          {!isIos && (
+            <button
+              className="nav-glass-btn nav-update-btn"
+              onClick={() => {
+                if (updater.hasAvailableUpdate) {
+                  updater.openModal();
+                } else {
+                  void updater.checkNow({ silent: false });
+                }
+              }}
+              title={`当前版本 v${updater.versionInfo.bundleVersion}，点击检查热更新`}
+            >
+              <svg viewBox="0 0 24 24" className="ui-svg-icon" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8Zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3Z"
+                />
+              </svg>
+              <span>
+                {updater.checking
+                  ? '检查中'
+                  : updater.hasAvailableUpdate
+                    ? '有更新'
+                    : `v${updater.versionInfo.bundleVersion}`}
+              </span>
+              {updater.hasAvailableUpdate && <em className="nav-update-dot" aria-hidden="true" />}
+            </button>
+          )}
 
           <button className="nav-glass-btn" onClick={onOpenSettings}>
             <svg viewBox="0 0 24 24" className="ui-svg-icon" aria-hidden="true">
@@ -447,7 +452,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             {!isApk && (
               <button
                 className="btn btn-xs btn-outline"
-                onClick={() => onConnectServer(effectiveServerUrl)}
+                onClick={() => {
+                  if (isIos && !(customServer.trim() || settings.serverUrl.trim())) {
+                    openJoinModal('lan');
+                  } else {
+                    onConnectServer(effectiveServerUrl);
+                  }
+                }}
               >
                 刷新
               </button>
@@ -690,7 +701,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 <button
                   type="submit"
                   className="btn btn-gold"
-                  disabled={roomCode.length !== 6}
+                  disabled={roomCode.length !== 6 || (isIos && joinTab === 'lan' && !customServer.trim())}
                 >
                   {joinTab === 'p2p' ? '🌐 P2P 直连牌桌' : '进入牌桌'}
                 </button>

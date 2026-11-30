@@ -454,7 +454,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <label className="field-label">
-          <span>默认局域网 / 服务器地址（可选，留空自动检测）</span>
+          <span>
+            {updater.versionInfo.platform === 'ios'
+              ? '默认局域网 / 服务器地址（使用房服建房时填写）'
+              : '默认局域网 / 服务器地址（可选，留空自动检测）'}
+          </span>
           <input
             className="input-box"
             placeholder="例如 http://192.168.1.8:3002"
@@ -490,48 +494,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="field-label update-settings-box">
           <div className="field-label-row">
-            <span>客户端版本与热更新</span>
+            <span>{updater.versionInfo.platform === 'ios' ? '客户端版本' : '客户端版本与热更新'}</span>
             <span className="update-ver-tag">
               v{updater.versionInfo.bundleVersion}
               {updater.versionInfo.hotActive ? ' · 热更生效' : ''}
             </span>
           </div>
-          <div className="update-settings-actions">
-            <button
-              type="button"
-              className={`btn btn-sm ${updater.hasAvailableUpdate ? 'btn-gold' : 'btn-outline'}`}
-              disabled={updater.checking}
-              onClick={() => {
-                if (updater.hasAvailableUpdate) {
-                  onClose();
-                  updater.openModal();
-                } else {
-                  void updater.checkNow({ silent: false });
-                }
-              }}
-            >
-              {updater.checking
-                ? '检查中…'
-                : updater.hasAvailableUpdate
-                  ? `发现新版 v${updater.result?.manifest?.version} · 点击更新`
-                  : '检查更新'}
-            </button>
-            {updater.versionInfo.hotActive && (
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={updater.rollbackHotUpdate}
-              >
-                恢复内置版 (v{updater.versionInfo.nativeVersion})
-              </button>
-            )}
-          </div>
-          <input
-            className="input-box"
-            placeholder="自定义更新清单 URL（选填，留空默认 GitHub Releases）"
-            value={settings.updateManifestUrl}
-            onChange={(e) => onUpdate({ updateManifestUrl: e.target.value })}
-          />
+          {updater.versionInfo.platform !== 'ios' && (
+            <>
+              <div className="update-settings-actions">
+                <button
+                  type="button"
+                  className={`btn btn-sm ${updater.hasAvailableUpdate ? 'btn-gold' : 'btn-outline'}`}
+                  disabled={updater.checking}
+                  onClick={() => {
+                    if (updater.hasAvailableUpdate) {
+                      onClose();
+                      updater.openModal();
+                    } else {
+                      void updater.checkNow({ silent: false });
+                    }
+                  }}
+                >
+                  {updater.checking
+                    ? '检查中…'
+                    : updater.hasAvailableUpdate
+                      ? `发现新版 v${updater.result?.manifest?.version} · 点击更新`
+                      : '检查更新'}
+                </button>
+                {updater.versionInfo.hotActive && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={updater.rollbackHotUpdate}
+                  >
+                    恢复内置版 (v{updater.versionInfo.nativeVersion})
+                  </button>
+                )}
+              </div>
+              <input
+                className="input-box"
+                placeholder="自定义更新清单 URL（选填，留空默认 GitHub Releases）"
+                value={settings.updateManifestUrl}
+                onChange={(e) => onUpdate({ updateManifestUrl: e.target.value })}
+              />
+            </>
+          )}
         </div>
       </div>
       <div className="modal-foot">

@@ -88,3 +88,16 @@ npm install
 cd apps/desktop
 npx @tauri-apps/cli@2 build --bundles nsis
 ```
+
+### 6. 构建 iOS 客户端
+
+需要 macOS、Xcode 16 或更新版本、iOS 模拟器和 Node.js 22+。客户端支持 iOS / iPadOS 17 及以上，安装包内置横屏牌桌、离线规则引擎和语音包。
+
+```bash
+npm ci
+npm run build:ios
+```
+
+模拟器应用位于 `apps/ios/build/Build/Products/Debug-iphonesimulator/FengjingMahjong.app`。也可以在生成网页资源后打开 `apps/ios/FengjingMahjong.xcodeproj`，选择 `FengjingMahjong` scheme 和目标设备运行。真机安装需要在 Xcode 中选择自己的签名团队。修改 Web 客户端后，重新运行 `npm run build:core && npm run build:client` 即可更新 Xcode 打包的资源。
+
+iOS 可使用现有 P2P 入口或输入房服地址加入。局域网房主服务和自动发现需要后续的 iOS 原生适配。iOS 的游戏资源随应用版本发布。

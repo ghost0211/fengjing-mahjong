@@ -23,6 +23,7 @@ import {
   triggerHaptic,
   type DiscoveredLanHost,
 } from '../net/androidLan.js';
+import { isIosApp } from '../net/iosApp.js';
 import { LocalWorkerTransport } from '../net/localTransport.js';
 import {
   P2pHostManager,
@@ -538,8 +539,12 @@ export function useGameClient() {
       return;
     }
 
-    // 非原生桌面/APK 环境（浏览器 / PWA）：直接连到当前页面或配置的 Node 房服并创建联机房
-    const targetUrl = s.serverUrl.trim() || (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3002');
+    const configuredServer = s.serverUrl.trim();
+    if (isIosApp() && !configuredServer) {
+      showToast('请先在设置中填写服务器地址，或使用互联网 P2P 建房');
+      return;
+    }
+    const targetUrl = configuredServer || (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3002');
     const wsUrl = httpBaseToWsUrl(targetUrl);
     const transport = new WsGameTransport(wsUrl);
     mountTransport(transport, 'remote', {

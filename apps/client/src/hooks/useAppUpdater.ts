@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isIosApp } from '../net/iosApp.js';
 import {
   APP_BUILD_VERSION,
   applyHotUpdateReload,
@@ -47,9 +48,10 @@ export function useAppUpdater(options: {
   onToast: (msg: string) => void;
 }): AppUpdaterState {
   const { customManifestUrl, inGame, onToast } = options;
+  const supportsUpdateCheck = !isIosApp();
 
   const [versionInfo, setVersionInfo] = useState<AppVersionInfo>({
-    platform: 'web',
+    platform: supportsUpdateCheck ? 'web' : 'ios',
     nativeVersion: APP_BUILD_VERSION,
     bundleVersion: APP_BUILD_VERSION,
     hotActive: false,
@@ -76,6 +78,7 @@ export function useAppUpdater(options: {
 
   const checkNow = useCallback(
     async (opts?: { silent?: boolean }) => {
+      if (!supportsUpdateCheck) return;
       const silent = Boolean(opts?.silent);
       lastCheckAtRef.current = Date.now();
       setChecking(true);
@@ -103,12 +106,12 @@ export function useAppUpdater(options: {
         setChecking(false);
       }
     },
-    [onToast],
+    [onToast, supportsUpdateCheck],
   );
 
   // 刚打开游戏时自动后台检查更新，以及从后台切回大厅超过 15 分钟时重新静默检测
   useEffect(() => {
-    if (!autoCheckedRef.current) {
+    if (supportsUpdateCheck && !autoCheckedRef.current) {
       autoCheckedRef.current = true;
       const t = setTimeout(() => {
         if (!inGameRef.current) {
@@ -118,9 +121,10 @@ export function useAppUpdater(options: {
       return () => clearTimeout(t);
     }
     return undefined;
-  }, [checkNow]);
+  }, [checkNow, supportsUpdateCheck]);
 
   useEffect(() => {
+    if (!supportsUpdateCheck) return undefined;
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       if (inGameRef.current || modalOpenRef.current) return;
@@ -129,7 +133,7 @@ export function useAppUpdater(options: {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [checkNow]);
+  }, [checkNow, supportsUpdateCheck]);
 
   // 热更新下载/校验/解压进度轮询
   useEffect(() => {

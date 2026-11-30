@@ -11,6 +11,7 @@ import {
 import { WaitingRoom } from './components/WaitingRoom.js';
 import { useAppUpdater } from './hooks/useAppUpdater.js';
 import { useGameClient } from './hooks/useGameClient.js';
+import { getIosClipboardHandler } from './net/iosApp.js';
 
 export const App: React.FC = () => {
   const client = useGameClient();
@@ -62,7 +63,13 @@ export const App: React.FC = () => {
       }
     };
 
-    if (navigator.clipboard?.writeText) {
+    const iosClipboard = getIosClipboardHandler();
+    if (iosClipboard) {
+      void iosClipboard.postMessage(text).then((copied) => {
+        if (copied) client.showToast('已复制到剪贴板');
+        else fallbackCopy();
+      }, fallbackCopy);
+    } else if (navigator.clipboard?.writeText) {
       let settled = false;
       const timer = setTimeout(() => {
         if (!settled) {
