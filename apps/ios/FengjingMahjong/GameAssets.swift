@@ -6,7 +6,10 @@ final class GameAssets: NSObject, WKURLSchemeHandler {
     static let host = "app"
     static let entryURL = URL(string: "\(scheme)://\(host)/index.html")!
 
-    private let root = Bundle.main.resourceURL!.appendingPathComponent("dist", isDirectory: true)
+    // Foundation can drop /private from existing paths on a device. Normalize both paths before comparing them.
+    private let root = Bundle.main.resourceURL!
+        .appendingPathComponent("dist", isDirectory: true)
+        .standardizedFileURL
 
     static func contains(_ url: URL) -> Bool {
         url.scheme == scheme && url.host == host && url.port == nil
