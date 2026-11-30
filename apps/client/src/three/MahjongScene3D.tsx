@@ -317,12 +317,15 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       renderer.domElement.style.height = '100%';
 
       const aspect = w / h;
+      const phoneLandscape = window.matchMedia('(orientation: landscape) and (max-height: 460px)').matches;
+      const fitAspect = phoneLandscape ? 1.95 : 1.66;
+      const narrowScale = Math.pow(Math.max(1, fitAspect / Math.max(1.15, aspect)), 0.76);
+
       camera.aspect = aspect;
-      // 自适应平板（4:3 / 16:10）、手机横屏（20:9）与 PC 宽屏（16:9），确保前景 14 张手牌底缘留白且四方牌桌完整
-      const narrowScale = aspect < 1.66 ? Math.pow(1.66 / Math.max(1.15, aspect), 0.76) : 1.0;
-      camera.fov = 40;
-      camera.position.set(0, 12.2 * narrowScale, 15.2 * narrowScale);
-      camera.lookAt(0, -0.2, 1.55);
+      // 手机横屏降低机位，让手牌更靠近镜头，同时留出下方的系统手势区域。
+      camera.fov = phoneLandscape ? 39.5 : 40;
+      camera.position.set(0, (phoneLandscape ? 9.6 : 12.2) * narrowScale, 15.2 * narrowScale);
+      camera.lookAt(0, -0.2, phoneLandscape ? 2.05 : 1.55);
       camera.updateProjectionMatrix();
     };
     updateViewport();

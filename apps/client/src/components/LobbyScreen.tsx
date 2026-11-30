@@ -532,9 +532,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 </div>
                 <p className="serif">静候同桌牌友</p>
                 <span>
-                  {isApk
-                    ? '任意一位亲友点「局域网建房」，牌桌将在此自动浮现'
-                    : 'Windows 电脑运行 start-windows.bat 即可开启局域网房服'}
+                  {isIos
+                    ? '点「刷新」填写房服地址'
+                    : isApk
+                      ? '任意一位亲友点「局域网建房」，牌桌将在此自动浮现'
+                      : 'Windows 电脑运行 start-windows.bat 即可开启局域网房服'}
                 </span>
               </div>
             )}

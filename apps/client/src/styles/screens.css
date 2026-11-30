@@ -9,7 +9,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 12px 22px 16px;
+  padding: max(12px, var(--safe-top)) max(22px, var(--safe-right))
+    max(16px, var(--safe-bottom)) max(22px, var(--safe-left));
   gap: 12px;
   overflow: hidden;
   isolation: isolate;
@@ -782,7 +783,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 10px 18px 14px;
+  padding: max(10px, var(--safe-top)) max(18px, var(--safe-right))
+    max(14px, var(--safe-bottom)) max(18px, var(--safe-left));
   gap: 12px;
 }
 
@@ -1017,7 +1019,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 12px;
+  padding: max(5px, var(--safe-top)) max(12px, var(--safe-right))
+    5px max(12px, var(--safe-left));
   background: rgba(0, 0, 0, 0.36);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
@@ -1082,7 +1085,7 @@
   display: grid;
   grid-template-columns: 120px 1fr 120px;
   grid-template-rows: auto 1fr;
-  padding: 6px 10px 4px;
+  padding: 6px max(10px, var(--safe-right)) 4px max(10px, var(--safe-left));
   gap: 4px;
 }
 
@@ -1449,7 +1452,7 @@
 
 .action-prompt-bar {
   position: absolute;
-  right: 18px;
+  right: max(18px, var(--safe-right));
   bottom: 12px;
   z-index: 30;
   display: flex;
@@ -1580,7 +1583,8 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 12px 10px;
+  padding: 6px max(12px, var(--safe-right)) max(10px, var(--safe-bottom))
+    max(12px, var(--safe-left));
   background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.45) 100%);
   flex-shrink: 0;
 }
@@ -2074,7 +2078,7 @@
 
 .hud-3d-left {
   position: absolute;
-  left: 10px;
+  left: max(10px, calc(var(--safe-left) + 6px));
   top: 40%;
   transform: translateY(-50%);
   z-index: 15;
@@ -2083,7 +2087,7 @@
 
 .hud-3d-right {
   position: absolute;
-  right: 10px;
+  right: max(10px, calc(var(--safe-right) + 6px));
   top: 40%;
   transform: translateY(-50%);
   z-index: 15;
@@ -2092,7 +2096,7 @@
 
 .hud-3d-bottom-left {
   position: absolute;
-  left: 12px;
+  left: max(12px, calc(var(--safe-left) + 6px));
   bottom: 21%;
   z-index: 15;
   pointer-events: none;
@@ -2100,7 +2104,7 @@
 
 .hud-3d-bottom-right {
   position: absolute;
-  right: 12px;
+  right: max(12px, calc(var(--safe-right) + 6px));
   bottom: 21%;
   z-index: 20;
 }
@@ -2136,7 +2140,7 @@
 
 .action-prompt-bar-3d {
   bottom: 26%;
-  right: 20px;
+  right: max(20px, var(--safe-right));
 }
 
 /* ---------- 机器人性格徽章与五维属性面板 ---------- */
@@ -2486,7 +2490,7 @@
 @media (max-aspect-ratio: 3/2) {
   .hud-3d-bottom-left,
   .hud-3d-bottom-right {
-    bottom: 10px;
+    bottom: max(10px, var(--safe-bottom));
   }
   .ting-bar-3d,
   .action-prompt-bar-3d {
@@ -2496,7 +2500,11 @@
 
 /* ---------- 手机横屏紧凑适配 ---------- */
 @media (max-height: 460px) {
-  .lobby-shell { padding: 6px 12px 8px; gap: 7px; }
+  .lobby-shell {
+    padding: max(6px, var(--safe-top)) max(12px, var(--safe-right))
+      max(8px, var(--safe-bottom)) max(12px, var(--safe-left));
+    gap: 7px;
+  }
   .lobby-hero { padding: 6px 12px; }
   .hero-brand-title { font-size: 22px; }
   .hero-tagline { display: none; }
@@ -2507,23 +2515,27 @@
   .btn-hero-play, .btn-glass-secondary { min-height: 36px; font-size: 14px; }
   .salon-mini-card { padding: 8px 10px; }
   .mini-card-icon { width: 32px; height: 32px; }
+  .nearby-empty { padding-block: 6px; }
   .rule-plaque { padding: 6px 8px; }
-  .table-arena { grid-template-columns: 92px 1fr 92px; padding: 3px 6px 2px; }
+  .table-arena {
+    grid-template-columns: 92px 1fr 92px;
+    padding: 3px max(6px, var(--safe-right)) 2px max(6px, var(--safe-left));
+  }
   .compass-hub { width: 70px; height: 70px; }
   .compass-wall { font-size: 16px; }
-  .zone-bottom { padding: 3px 8px 6px; }
+  .zone-bottom {
+    padding: 3px max(8px, var(--safe-right)) max(6px, var(--safe-bottom))
+      max(8px, var(--safe-left));
+  }
   .action-btn { height: 38px; font-size: 16px; min-width: 50px; }
 }
 
 @media (orientation: landscape) and (max-height: 460px) {
-  .app-shell:has(> .table-shell > .table-arena-3d) {
-    background: #07110e;
-  }
-
   .table-topbar {
     position: relative;
     gap: 6px;
-    padding: 4px 8px;
+    padding: max(4px, var(--safe-top)) max(8px, var(--safe-right))
+      4px max(8px, var(--safe-left));
   }
 
   .table-top-left,
@@ -2558,7 +2570,7 @@
 
   .table-tools-actions.is-open {
     position: absolute;
-    inset: calc(100% + 5px) 8px auto auto;
+    inset: calc(100% + 5px) max(8px, var(--safe-right)) auto auto;
     z-index: 55;
     display: grid;
     grid-template-columns: repeat(2, minmax(82px, 1fr));
@@ -2618,14 +2630,9 @@
     min-width: 0;
   }
 
-  .hud-3d-left,
-  .hud-3d-bottom-left {
-    left: 8px;
-  }
-
-  .hud-3d-right,
+  .hud-3d-bottom-left,
   .hud-3d-bottom-right {
-    right: 8px;
+    bottom: 29%;
   }
 
   .hud-3d-bottom-right .cue-tag {
@@ -2635,6 +2642,19 @@
 
   .table-arena-3d .plate-mute-btn {
     pointer-events: auto;
+  }
+
+  .ting-bar-3d {
+    bottom: 31%;
+  }
+
+  .action-prompt-bar-3d {
+    bottom: calc(29% + 36px);
+  }
+
+  .table-arena-3d .intro-ceremony-pill {
+    padding: 4px 14px;
+    font-size: 12px;
   }
 }
 
@@ -2668,6 +2688,22 @@
 
 .salon-triple-row .mini-card-arrow {
   display: none;
+}
+
+@media (orientation: landscape) and (max-height: 460px) {
+  .salon-triple-row .salon-mini-card {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .salon-triple-row .mini-card-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .salon-triple-row .mini-card-copy h3 {
+    font-size: 12px;
+  }
 }
 
 .salon-mini-sky {
@@ -2936,8 +2972,8 @@
 
 .table-voice-dock {
   position: fixed;
-  left: 12px;
-  bottom: 10px;
+  left: max(12px, var(--safe-left));
+  bottom: max(10px, var(--safe-bottom));
   z-index: 45;
   display: flex;
   align-items: center;
