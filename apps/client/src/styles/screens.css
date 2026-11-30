@@ -2669,6 +2669,12 @@
     min-width: 0;
   }
 
+  .hud-3d-left,
+  .hud-3d-right {
+    top: max(48px, calc(var(--safe-top) + 38px));
+    transform: none;
+  }
+
   .hud-3d-bottom-left,
   .hud-3d-bottom-right {
     bottom: 29%;
