@@ -323,9 +323,9 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
 
       camera.aspect = aspect;
       // 手机横屏降低机位，让手牌更靠近镜头，同时留出下方的系统手势区域。
-      camera.fov = phoneLandscape ? 39.5 : 40;
-      camera.position.set(0, (phoneLandscape ? 9.6 : 12.2) * narrowScale, 15.2 * narrowScale);
-      camera.lookAt(0, -0.2, phoneLandscape ? 2.05 : 1.55);
+      camera.fov = phoneLandscape ? 38.5 : 40;
+      camera.position.set(0, (phoneLandscape ? 9.35 : 12.2) * narrowScale, 15.2 * narrowScale);
+      camera.lookAt(0, -0.2, phoneLandscape ? 2.03 : 1.55);
       camera.updateProjectionMatrix();
     };
     updateViewport();

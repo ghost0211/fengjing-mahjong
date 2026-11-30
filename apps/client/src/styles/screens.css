@@ -1040,7 +1040,8 @@
 }
 
 .table-topbar .table-tools-toggle,
-.table-tool-label {
+.table-tool-label,
+.table-tools-room-info {
   display: none;
 }
 
@@ -2590,6 +2591,44 @@
     display: inline;
   }
 
+  .table-shell-3d {
+    position: relative;
+  }
+
+  .table-shell-3d .table-topbar {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 50;
+    background: none;
+    border: 0;
+    pointer-events: none;
+  }
+
+  .table-shell-3d .table-top-right,
+  .table-shell-3d .table-tools-actions {
+    pointer-events: auto;
+  }
+
+  .table-shell-3d .table-topbar > .table-top-right > .btn-xs,
+  .table-shell-3d .table-topbar .table-tools-toggle {
+    min-height: 30px;
+  }
+
+  .table-shell-3d .top-chip-room,
+  .table-shell-3d .top-chip-round {
+    display: none;
+  }
+
+  .table-shell-3d .table-tools-room-info {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 4px 5px;
+    color: var(--text-2);
+    font-size: 11px;
+  }
+
   .table-arena-3d .seat-plate {
     max-width: 128px;
     gap: 4px;
@@ -2617,7 +2656,7 @@
   }
 
   .hud-3d-top .seat-plate {
-    max-width: 226px;
+    max-width: min(23vw, 210px);
   }
 
   .hud-3d-top .plate-info {

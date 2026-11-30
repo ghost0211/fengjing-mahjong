@@ -600,12 +600,12 @@ export const GameTable: React.FC<GameTableProps> = ({
       (isMyTurn && view.selfPrompt !== null));
 
   return (
-    <div className="table-shell">
+    <div className={is3D ? 'table-shell table-shell-3d' : 'table-shell'}>
       {/* 顶部功能条 */}
       <header className="table-topbar">
         <div className="table-top-left">
-          <span className="top-chip">房号 {view.roomId}</span>
-          <span className="top-chip">第 {view.roundNumber} 局</span>
+          <span className="top-chip top-chip-room">房号 {view.roomId}</span>
+          <span className="top-chip top-chip-round">第 {view.roundNumber} 局</span>
           <div
             className="baida-pill"
             title={
@@ -645,22 +645,13 @@ export const GameTable: React.FC<GameTableProps> = ({
               💡 规则提示
             </button>
           )}
-          {!isMultiplayer ? (
+          {isMultiplayer && view.phase !== 'FINISHED' && (
             <button
-              className={`btn btn-xs ${me.autoBot ? 'btn-accent' : 'btn-ghost'}`}
-              onClick={() => onSend({ type: 'SET_AUTO_BOT', enabled: !me.autoBot })}
+              className={`btn btn-xs ${isPaused ? 'btn-gold' : 'btn-ghost'}`}
+              onClick={() => onSend({ type: 'SET_PAUSED', paused: !isPaused })}
             >
-              {me.autoBot ? '取消托管' : '🤖 托管'}
+              {isPaused ? '▶ 继续' : '⏸ 暂停'}
             </button>
-          ) : (
-            view.phase !== 'FINISHED' && (
-              <button
-                className={`btn btn-xs ${isPaused ? 'btn-gold' : 'btn-ghost'}`}
-                onClick={() => onSend({ type: 'SET_PAUSED', paused: !isPaused })}
-              >
-                {isPaused ? '▶ 继续' : '⏸ 暂停'}
-              </button>
-            )
           )}
           <div className="table-tools" ref={toolsRef}>
             <button
@@ -678,18 +669,30 @@ export const GameTable: React.FC<GameTableProps> = ({
               className={`table-tools-actions ${toolsOpen ? 'is-open' : ''}`}
               onClick={() => setToolsOpen(false)}
             >
+              <div className="table-tools-room-info">
+                <span>房号 {view.roomId}</span>
+                <span>第 {view.roundNumber} 局</span>
+              </div>
               {!isMultiplayer && (
-                <button
-                  className={`btn btn-xs ${view.debugOpenHands ? 'btn-jade' : 'btn-ghost'}`}
-                  title="切换明牌视角（仅单机练习可用）"
-                  aria-pressed={view.debugOpenHands}
-                  onClick={() =>
-                    onSend({ type: 'TOGGLE_DEBUG_OPEN_HANDS', enabled: !view.debugOpenHands })
-                  }
-                >
-                  <span aria-hidden="true">👁</span>
-                  <span className="table-tool-label">明牌</span>
-                </button>
+                <>
+                  <button
+                    className={`btn btn-xs ${me.autoBot ? 'btn-accent' : 'btn-ghost'}`}
+                    onClick={() => onSend({ type: 'SET_AUTO_BOT', enabled: !me.autoBot })}
+                  >
+                    {me.autoBot ? '取消托管' : '🤖 托管'}
+                  </button>
+                  <button
+                    className={`btn btn-xs ${view.debugOpenHands ? 'btn-jade' : 'btn-ghost'}`}
+                    title="切换明牌视角（仅单机练习可用）"
+                    aria-pressed={view.debugOpenHands}
+                    onClick={() =>
+                      onSend({ type: 'TOGGLE_DEBUG_OPEN_HANDS', enabled: !view.debugOpenHands })
+                    }
+                  >
+                    <span aria-hidden="true">👁</span>
+                    <span className="table-tool-label">明牌</span>
+                  </button>
+                </>
               )}
               <button
                 className="btn btn-xs btn-ghost"
