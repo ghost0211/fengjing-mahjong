@@ -100,4 +100,4 @@ npm run build:ios
 
 模拟器应用位于 `apps/ios/build/Build/Products/Debug-iphonesimulator/FengjingMahjong.app`。也可以在生成网页资源后打开 `apps/ios/FengjingMahjong.xcodeproj`，选择 `FengjingMahjong` scheme 和目标设备运行。真机安装需要在 Xcode 中选择自己的签名团队。修改 Web 客户端后，重新运行 `npm run build:core && npm run build:client` 即可更新 Xcode 打包的资源。
 
-iOS 可使用现有 P2P 入口或输入房服地址加入。局域网房主服务和自动发现需要后续的 iOS 原生适配。iOS 的游戏资源随应用版本发布。
+iOS 可使用现有 P2P 入口，也可以在「输房号加入 → 局域网/IP」粘贴房主分享的加入链接，应用会自动识别服务器地址和房号。手动输入地址和房号也可入座。局域网房主服务和自动发现需要后续的 iOS 原生适配。iOS 的游戏资源随应用版本发布。

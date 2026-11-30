@@ -461,6 +461,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </span>
           <input
             className="input-box"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
             placeholder="例如 http://192.168.1.8:3002"
             value={settings.serverUrl}
             onChange={(e) => onUpdate({ serverUrl: e.target.value })}

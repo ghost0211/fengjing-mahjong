@@ -8,6 +8,7 @@ import {
 } from '@fengjing/protocol';
 import {
   isNativeLanHostSupported,
+  parseLanJoinUrl,
   type DiscoveredLanHost,
 } from '../net/androidLan.js';
 import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
@@ -97,14 +98,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
 
   const isApk = isNativeLanHostSupported();
   const isIos = updater.versionInfo.platform === 'ios';
+  const lanInvite = parseLanJoinUrl(customServer);
+  const enteredServerUrl = lanInvite?.serverUrl ?? customServer.trim();
   const effectiveServerUrl =
-    customServer.trim() ||
+    enteredServerUrl ||
     settings.serverUrl.trim() ||
     (typeof window !== 'undefined' &&
     window.location.protocol.startsWith('http') &&
     !window.location.hostname.endsWith('.local')
       ? window.location.origin
       : 'http://127.0.0.1:3002');
+  const joinRoomCode = joinTab === 'lan' ? lanInvite?.roomId ?? roomCode : roomCode;
+  const canSubmitJoin =
+    joinRoomCode.length === 6 && !(isIos && joinTab === 'lan' && !enteredServerUrl);
 
   const stats = useMemo(() => {
     const total = records.length;
@@ -121,18 +127,16 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = roomCode.replace(/\D/g, '').slice(0, 6);
-    if (cleaned.length !== 6) return;
+    if (joinTab === 'manual' || !canSubmitJoin) return;
     if (joinTab === 'p2p') {
-      onJoinP2pRoom(cleaned);
+      onJoinP2pRoom(joinRoomCode);
       setJoinModalOpen(false);
       return;
     }
-    if (isIos && !customServer.trim()) return;
-    if (customServer.trim() !== settings.serverUrl) {
-      onUpdateSettings({ serverUrl: customServer.trim() });
+    if (enteredServerUrl !== settings.serverUrl) {
+      onUpdateSettings({ serverUrl: enteredServerUrl });
     }
-    onJoinRemote(effectiveServerUrl, cleaned);
+    onJoinRemote(effectiveServerUrl, joinRoomCode);
     setJoinModalOpen(false);
   };
 
@@ -453,7 +457,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               <button
                 className="btn btn-xs btn-outline"
                 onClick={() => {
-                  if (isIos && !(customServer.trim() || settings.serverUrl.trim())) {
+                  if (isIos && !(enteredServerUrl || settings.serverUrl.trim())) {
                     openJoinModal('lan');
                   } else {
                     onConnectServer(effectiveServerUrl);
@@ -617,10 +621,13 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               {joinTab === 'lan' && (
                 <>
                   <label className="field-label">
-                    <span>房主 / 服务器地址</span>
+                    <span>服务器地址或房间邀请链接</span>
                     <input
                       className="input-box"
                       type="text"
+                      inputMode="url"
+                      autoCapitalize="none"
+                      autoCorrect="off"
                       placeholder="例如 http://192.168.1.8:3002"
                       value={customServer}
                       onChange={(e) => setCustomServer(e.target.value)}
@@ -634,9 +641,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                       inputMode="numeric"
                       maxLength={6}
                       placeholder="请输入 6 位数字"
-                      value={roomCode}
+                      value={joinRoomCode}
                       onChange={(e) => setRoomCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      autoFocus
+                      readOnly={Boolean(lanInvite)}
+                      autoFocus={!isIos}
                     />
                   </label>
                 </>
@@ -701,7 +709,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 <button
                   type="submit"
                   className="btn btn-gold"
-                  disabled={roomCode.length !== 6 || (isIos && joinTab === 'lan' && !customServer.trim())}
+                  disabled={!canSubmitJoin}
                 >
                   {joinTab === 'p2p' ? '🌐 P2P 直连牌桌' : '进入牌桌'}
                 </button>

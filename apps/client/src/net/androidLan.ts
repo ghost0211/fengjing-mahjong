@@ -258,6 +258,22 @@ export function buildLanJoinUrl(ip: string, port: number, roomId?: string): stri
   return `${base}/?lan=1`;
 }
 
+export function parseLanJoinUrl(text: string): { serverUrl: string; roomId: string } | null {
+  const input = text.trim();
+  if (!/^https?:\/\//i.test(input)) return null;
+
+  try {
+    const url = new URL(input);
+    const roomId = url.searchParams.get('room');
+    if (!roomId || !/^\d{6}$/.test(roomId) || url.username || url.password) return null;
+
+    const serverUrl = url.origin + url.pathname.replace(/\/+$/, '');
+    return { serverUrl, roomId };
+  } catch {
+    return null;
+  }
+}
+
 export function buildLanHostBridgeWsUrl(port: number, hostToken: string): string {
   return `ws://127.0.0.1:${port}/host?token=${encodeURIComponent(hostToken)}`;
 }
