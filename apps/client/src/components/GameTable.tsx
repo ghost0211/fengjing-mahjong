@@ -74,6 +74,9 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [kongPickerOpen, setKongPickerOpen] = useState(false);
   const [hintActive, setHintActive] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const toolsButtonRef = useRef<HTMLButtonElement>(null);
   const [bannerState, setBannerState] = useState<{ text: string; seq: number } | null>(null);
   const [countdownSec, setCountdownSec] = useState<number | null>(null);
   const [inspectBotSeat, setInspectBotSeat] = useState<Seat | null>(null);
@@ -96,6 +99,26 @@ export const GameTable: React.FC<GameTableProps> = ({
   const isMultiplayer = view.seats.filter((s) => !s.isBot).length >= 2;
   const isPaused = Boolean(view.pausedBy);
   const isMyTurn = view.phase === 'PLAYING' && view.turn === mySeat;
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+
+    const closeOutside = (event: PointerEvent) => {
+      if (!toolsRef.current?.contains(event.target as Node)) setToolsOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setToolsOpen(false);
+      toolsButtonRef.current?.focus();
+    };
+
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [toolsOpen]);
 
   // 相对方位映射：下=本家(0)、右=下家(+1)、上=对家(+2)、左=上家(+3)
   const rightSeat = ((mySeat + 1) % 4) as Seat;
@@ -639,44 +662,66 @@ export const GameTable: React.FC<GameTableProps> = ({
               </button>
             )
           )}
-          {!isMultiplayer && (
+          <div className="table-tools" ref={toolsRef}>
             <button
-              className={`btn btn-xs ${view.debugOpenHands ? 'btn-jade' : 'btn-ghost'}`}
-              title="切换明牌视角（仅单机练习可用）"
-              onClick={() =>
-                onSend({ type: 'TOGGLE_DEBUG_OPEN_HANDS', enabled: !view.debugOpenHands })
-              }
+              ref={toolsButtonRef}
+              type="button"
+              className={`btn btn-xs table-tools-toggle ${toolsOpen ? 'btn-gold' : 'btn-outline'}`}
+              aria-expanded={toolsOpen}
+              aria-controls="table-tools-actions"
+              onClick={() => setToolsOpen((open) => !open)}
             >
-              👁
+              更多
             </button>
-          )}
-          <button
-            className="btn btn-xs btn-ghost"
-            onClick={() =>
-              onUpdateSettings({
-                voiceEnabled: !settings.voiceEnabled,
-                sfxEnabled: !settings.sfxEnabled,
-              })
-            }
-            title="开关声音"
-          >
-            {settings.voiceEnabled ? '🔊' : '🔇'}
-          </button>
-          <button className="btn btn-xs btn-ghost" onClick={onOpenRules}>
-            规则
-          </button>
-          <button className="btn btn-xs btn-ghost" onClick={onOpenSettings}>
-            外观
-          </button>
-          <button
-            className="btn btn-xs btn-ghost"
-            onClick={() => onSend({ type: 'PROPOSE_DISSOLVE' })}
-          >
-            解散
-          </button>
-          <button className="btn btn-xs btn-ghost" onClick={onLeave}>
-            退出
-          </button>
+            <div
+              id="table-tools-actions"
+              className={`table-tools-actions ${toolsOpen ? 'is-open' : ''}`}
+              onClick={() => setToolsOpen(false)}
+            >
+              {!isMultiplayer && (
+                <button
+                  className={`btn btn-xs ${view.debugOpenHands ? 'btn-jade' : 'btn-ghost'}`}
+                  title="切换明牌视角（仅单机练习可用）"
+                  aria-pressed={view.debugOpenHands}
+                  onClick={() =>
+                    onSend({ type: 'TOGGLE_DEBUG_OPEN_HANDS', enabled: !view.debugOpenHands })
+                  }
+                >
+                  <span aria-hidden="true">👁</span>
+                  <span className="table-tool-label">明牌</span>
+                </button>
+              )}
+              <button
+                className="btn btn-xs btn-ghost"
+                onClick={() =>
+                  onUpdateSettings({
+                    voiceEnabled: !settings.voiceEnabled,
+                    sfxEnabled: !settings.sfxEnabled,
+                  })
+                }
+                title="开关声音"
+                aria-pressed={settings.voiceEnabled}
+              >
+                <span aria-hidden="true">{settings.voiceEnabled ? '🔊' : '🔇'}</span>
+                <span className="table-tool-label">声音</span>
+              </button>
+              <button className="btn btn-xs btn-ghost" onClick={onOpenRules}>
+                规则
+              </button>
+              <button className="btn btn-xs btn-ghost" onClick={onOpenSettings}>
+                外观
+              </button>
+              <button
+                className="btn btn-xs btn-ghost"
+                onClick={() => onSend({ type: 'PROPOSE_DISSOLVE' })}
+              >
+                解散
+              </button>
+              <button className="btn btn-xs btn-ghost" onClick={onLeave}>
+                退出
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 

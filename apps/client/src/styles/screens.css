@@ -1031,6 +1031,16 @@
   flex-wrap: wrap;
 }
 
+.table-tools,
+.table-tools-actions {
+  display: contents;
+}
+
+.table-topbar .table-tools-toggle,
+.table-tool-label {
+  display: none;
+}
+
 .top-chip {
   padding: 2px 8px;
   border-radius: 999px;
@@ -2503,6 +2513,129 @@
   .compass-wall { font-size: 16px; }
   .zone-bottom { padding: 3px 8px 6px; }
   .action-btn { height: 38px; font-size: 16px; min-width: 50px; }
+}
+
+@media (orientation: landscape) and (max-height: 460px) {
+  .app-shell:has(> .table-shell > .table-arena-3d) {
+    background: #07110e;
+  }
+
+  .table-topbar {
+    position: relative;
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .table-top-left,
+  .table-top-right {
+    flex-wrap: nowrap;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .table-topbar .top-chip {
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+
+  .table-topbar .baida-pill {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+
+  .table-topbar .btn-xs {
+    min-height: 34px;
+    padding-inline: 7px;
+  }
+
+  .table-topbar .table-tools-toggle {
+    display: inline-flex;
+  }
+
+  .table-tools-actions {
+    display: none;
+  }
+
+  .table-tools-actions.is-open {
+    position: absolute;
+    inset: calc(100% + 5px) 8px auto auto;
+    z-index: 55;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(82px, 1fr));
+    gap: 4px;
+    padding: 6px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    background: var(--bg-1);
+    box-shadow: var(--shadow-2);
+  }
+
+  .table-tools-actions .btn-xs {
+    min-height: 38px;
+  }
+
+  .table-tool-label {
+    display: inline;
+  }
+
+  .table-arena-3d .seat-plate {
+    max-width: 128px;
+    gap: 4px;
+    padding: 3px 5px;
+  }
+
+  .table-arena-3d .plate-wind {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+
+  .table-arena-3d .plate-name {
+    font-size: 11px;
+  }
+
+  .table-arena-3d .plate-score-row {
+    gap: 4px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .hud-3d-top {
+    top: 4px;
+  }
+
+  .hud-3d-top .seat-plate {
+    max-width: 226px;
+  }
+
+  .hud-3d-top .plate-info {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .hud-3d-top .plate-name-row {
+    min-width: 0;
+  }
+
+  .hud-3d-left,
+  .hud-3d-bottom-left {
+    left: 8px;
+  }
+
+  .hud-3d-right,
+  .hud-3d-bottom-right {
+    right: 8px;
+  }
+
+  .hud-3d-bottom-right .cue-tag {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .table-arena-3d .plate-mute-btn {
+    pointer-events: auto;
+  }
 }
 
 /* ---------- 互联网 P2P 纯客户端联机扩展样式 ---------- */
