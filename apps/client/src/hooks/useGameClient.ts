@@ -43,6 +43,7 @@ import { VoiceChatEngine, type VoiceMicMode } from '../utils/voiceChat.js';
 import {
   appendLocalRecord,
   clearLocalRecords,
+  is3DOnlyClient,
   loadLocalRecords,
   loadSettings,
   saveSettings,
@@ -185,7 +186,11 @@ export function useGameClient() {
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
     setSettingsState((prev) => {
-      const next = { ...prev, ...patch };
+      const next: UserSettings = {
+        ...prev,
+        ...patch,
+        ...(is3DOnlyClient() ? { viewMode: '3d' as const } : {}),
+      };
       saveSettings(next);
       return next;
     });

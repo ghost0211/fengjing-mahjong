@@ -22,7 +22,7 @@ import {
 } from '@fengjing/protocol';
 import { audioEngine, resolveWinAnnouncement } from '../utils/audio.js';
 import type { VoiceChatController } from '../hooks/useGameClient.js';
-import type { UserSettings } from '../utils/storage.js';
+import { is3DOnlyClient, type UserSettings } from '../utils/storage.js';
 import {
   MahjongScene3D,
   computeIntroDrawnCount,
@@ -74,6 +74,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [kongPickerOpen, setKongPickerOpen] = useState(false);
   const [hintActive, setHintActive] = useState(false);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLDivElement>(null);
   const toolsButtonRef = useRef<HTMLButtonElement>(null);
@@ -407,7 +408,8 @@ export const GameTable: React.FC<GameTableProps> = ({
     [discardTingMap],
   );
 
-  const is3D = settings.viewMode !== '2d';
+  const force3D = is3DOnlyClient();
+  const is3D = force3D || settings.viewMode !== '2d';
 
   const handle3DSelect = (idx: number | null) => {
     audioEngine.unlock();
@@ -600,7 +602,15 @@ export const GameTable: React.FC<GameTableProps> = ({
       (isMyTurn && view.selfPrompt !== null));
 
   return (
-    <div className={is3D ? 'table-shell table-shell-3d' : 'table-shell'}>
+    <div
+      className={
+        is3D
+          ? force3D
+            ? 'table-shell table-shell-3d is-3d-only'
+            : 'table-shell table-shell-3d'
+          : 'table-shell'
+      }
+    >
       {/* 顶部功能条 */}
       <header className="table-topbar">
         <div className="table-top-left">
@@ -621,7 +631,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <span className="baida-pill-name">{tileToZhName(view.baida)}</span>
               </>
             ) : (
-              <span className="baida-pill-name">待翻开…</span>
+              <>
+                <span className="baida-pending-tile">
+                  <MahjongTile tile={null} faceDown size="mini" />
+                </span>
+                <span className="baida-pill-name">待翻开…</span>
+              </>
             )}
           </div>
           <span className="top-chip chip-wall">
@@ -630,24 +645,29 @@ export const GameTable: React.FC<GameTableProps> = ({
         </div>
 
         <div className="table-top-right">
-          <button
-            className={`btn btn-xs ${is3D ? 'btn-gold' : 'btn-outline'}`}
-            title="切换 3D 立体实景 / 2.5D 清晰平面"
-            onClick={() => onUpdateSettings({ viewMode: is3D ? '2d' : '3d' })}
-          >
-            {is3D ? '🧊 3D' : '🀄 2.5D'}
-          </button>
+          {!force3D && (
+            <button
+              className={`btn btn-xs table-view-btn ${is3D ? 'btn-gold' : 'btn-outline'}`}
+              title="切换 3D 立体实景 / 2.5D 清晰平面"
+              onClick={() => onUpdateSettings({ viewMode: is3D ? '2d' : '3d' })}
+            >
+              {is3D ? '🧊 3D' : '🀄 2.5D'}
+            </button>
+          )}
           {settings.showHintHelper && (isMyTurn || Boolean(view.askingPrompt)) && (
             <button
-              className={`btn btn-xs ${hintActive ? 'btn-gold' : 'btn-outline'}`}
+              className={`btn btn-xs table-hint-btn ${hintActive ? 'btn-gold' : 'btn-outline'}`}
               onClick={() => setHintActive((v) => !v)}
             >
-              💡 规则提示
+              <span aria-hidden="true">💡</span>
+              <span>
+                <span className="hint-full-word">规则</span>提示
+              </span>
             </button>
           )}
           {isMultiplayer && view.phase !== 'FINISHED' && (
             <button
-              className={`btn btn-xs ${isPaused ? 'btn-gold' : 'btn-ghost'}`}
+              className={`btn btn-xs table-pause-btn ${isPaused ? 'btn-gold' : 'btn-ghost'}`}
               onClick={() => onSend({ type: 'SET_PAUSED', paused: !isPaused })}
             >
               {isPaused ? '▶ 继续' : '⏸ 暂停'}
@@ -731,23 +751,28 @@ export const GameTable: React.FC<GameTableProps> = ({
       {/* 主牌桌区域：支持 3D 立体实景（Three.js WebGL）与 2.5D 清晰平面一键切换 */}
       {is3D ? (
         <div className="table-arena-3d">
-          <MahjongScene3D
-            view={view}
-            skin={settings.skin}
-            tileStyle={settings.tileStyle}
-            displayHand={displayHand}
-            dealingHand={dealingHand}
-            intro={intro}
-            selectedIdx={selectedIdx}
-            selectedTile={selectedTile}
-            recommendedTile={recommendedTile}
-            tingDiscardTiles={tingDiscardTiles}
-            countdownSec={countdownSec}
-            canInteract={!introActive && !isPaused && isMyTurn && !me.autoBot}
-            onSelectIndex={handle3DSelect}
-            onDiscardTile={handle3DDiscard}
-            onWebglError={() => onUpdateSettings({ viewMode: '2d' })}
-          />
+          {!webglUnavailable && (
+            <MahjongScene3D
+              view={view}
+              skin={settings.skin}
+              tileStyle={settings.tileStyle}
+              displayHand={displayHand}
+              dealingHand={dealingHand}
+              intro={intro}
+              selectedIdx={selectedIdx}
+              selectedTile={selectedTile}
+              recommendedTile={recommendedTile}
+              tingDiscardTiles={tingDiscardTiles}
+              countdownSec={countdownSec}
+              canInteract={!introActive && !isPaused && isMyTurn && !me.autoBot}
+              onSelectIndex={handle3DSelect}
+              onDiscardTile={handle3DDiscard}
+              onWebglError={() => {
+                if (force3D) setWebglUnavailable(true);
+                else onUpdateSettings({ viewMode: '2d' });
+              }}
+            />
+          )}
 
           {(introCeremonyText || baidaMoveNotice) && (
             <div className="intro-ceremony-pill serif" key={introCeremonyText ? intro.stage : 'baida-tail'}>
@@ -786,7 +811,9 @@ export const GameTable: React.FC<GameTableProps> = ({
                   打出 {tileToZhName(selectedTile)}
                 </button>
               ) : (
-                <span className="cue-tag cue-active">请出牌（点击或上滑）</span>
+                <span className="cue-tag cue-active">
+                  请出牌<span className="cue-hint-detail">（点击或上滑）</span>
+                </span>
               )
             ) : (
               <span className="cue-tag">等待 {view.seats[view.turn].name}</span>
@@ -1196,6 +1223,21 @@ export const GameTable: React.FC<GameTableProps> = ({
         </div>
       </footer>
         </>
+      )}
+
+      {webglUnavailable && view.phase !== 'FINISHED' && (
+        <div className="modal-backdrop">
+          <div className="modal-card modal-sm" role="alertdialog" aria-labelledby="webgl-unavailable-title">
+            <div className="modal-head">
+              <h3 id="webgl-unavailable-title" className="serif">3D 牌桌无法启动</h3>
+            </div>
+            <div className="modal-body">当前设备的图形环境暂时无法打开 3D 牌桌。</div>
+            <div className="modal-foot">
+              <button type="button" className="btn btn-ghost" onClick={onLeave}>返回大厅</button>
+              <button type="button" className="btn btn-gold" onClick={() => setWebglUnavailable(false)}>重试</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 机器人五维性格参数详情弹窗（点击牌桌任意机器人铭牌查看） */}

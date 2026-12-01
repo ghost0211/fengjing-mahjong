@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   WIND_LABELS,
@@ -115,10 +115,15 @@ interface DealFlyAnim {
   durationMs: number;
 }
 
+const PHONE_LANDSCAPE_QUERY = '(orientation: landscape) and (max-height: 460px)';
 const HAND_SCALE = 1.15;
 const HAND_BASE_Y = 0.76;
 const HAND_BASE_Z = 7.8;
 const HAND_ROT_X = 0.96;
+const PHONE_HAND_SCALE = 1.54;
+const PHONE_HAND_BASE_Y = 0.98;
+const PHONE_HAND_BASE_Z = 7.6;
+const PHONE_HAND_ROT_X = 0.72;
 const WALL_SCALE = 0.64;
 const WALL_RADIUS = 5.2;
 const WALL_STEP = TILE_W * WALL_SCALE + 0.014;
@@ -188,12 +193,17 @@ function shortestAngleDelta(from: number, to: number): number {
   return d;
 }
 
-function getWallSlotWorldPos(rel: number, stackIdx: number): { x: number; z: number; rotY: number } {
-  const offset = (stackIdx - 8) * WALL_STEP; // stackIdx 0..16，严格从该玩家视角的左到右
-  if (rel === 0) return { x: offset, z: WALL_RADIUS, rotY: 0 };
-  if (rel === 1) return { x: WALL_RADIUS, z: -offset, rotY: Math.PI / 2 };
-  if (rel === 2) return { x: -offset, z: -WALL_RADIUS, rotY: Math.PI };
-  return { x: -WALL_RADIUS, z: offset, rotY: -Math.PI / 2 };
+function getWallSlotWorldPos(
+  rel: number,
+  stackIdx: number,
+  wallRadius = WALL_RADIUS,
+  wallStep = WALL_STEP,
+): { x: number; z: number; rotY: number } {
+  const offset = (stackIdx - 8) * wallStep; // stackIdx 0..16，严格从该玩家视角的左到右
+  if (rel === 0) return { x: offset, z: wallRadius, rotY: 0 };
+  if (rel === 1) return { x: wallRadius, z: -offset, rotY: Math.PI / 2 };
+  if (rel === 2) return { x: -offset, z: -wallRadius, rotY: Math.PI };
+  return { x: -wallRadius, z: offset, rotY: -Math.PI / 2 };
 }
 
 export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
@@ -214,6 +224,9 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
   onWebglError,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const [isPhoneLandscape, setIsPhoneLandscape] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.matchMedia(PHONE_LANDSCAPE_QUERY).matches,
+  );
 
   // 最新回调与状态 Ref（避免重建 Three.js Context）
   const latestPropsRef = useRef({
@@ -317,19 +330,20 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       renderer.domElement.style.height = '100%';
 
       const aspect = w / h;
-      const phoneLandscape = window.matchMedia('(orientation: landscape) and (max-height: 460px)').matches;
+      const phoneLandscape = window.matchMedia(PHONE_LANDSCAPE_QUERY).matches;
+      setIsPhoneLandscape((prev) => (prev === phoneLandscape ? prev : phoneLandscape));
       const fitAspect = phoneLandscape ? 1.95 : 1.66;
       const narrowScale = Math.pow(Math.max(1, fitAspect / Math.max(1.15, aspect)), 0.76);
 
       camera.aspect = aspect;
-      // 横屏用较窄视角放大中央牌河，仍为整排手牌保留触控空间。
-      camera.fov = phoneLandscape ? 14.2 : 40;
+      // 手机横屏抬高俯角并用自然透视：顶边直抵对家手牌释放顶部空间，中央牌河更立体清晰，两侧自然留出 HUD 翼区。
+      camera.fov = phoneLandscape ? 28 : 40;
       camera.position.set(
         0,
-        (phoneLandscape ? 16.3 : 12.2) * narrowScale,
-        (phoneLandscape ? 34 : 15.2) * narrowScale,
+        (phoneLandscape ? 16.6 : 12.2) * narrowScale,
+        (phoneLandscape ? 19.3 : 15.2) * narrowScale,
       );
-      camera.lookAt(0, -0.2, phoneLandscape ? 0 : 1.55);
+      camera.lookAt(0, -0.2, phoneLandscape ? 1.38 : 1.55);
       camera.updateProjectionMatrix();
     };
     updateViewport();
@@ -480,9 +494,9 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     const tingDotMat = new THREE.MeshBasicMaterial({ color: 0x5ff5b5 });
     const tingDotGeo = new THREE.SphereGeometry(0.085, 12, 12);
     const hitBoxGeo = new THREE.BoxGeometry(
-      TILE_W * HAND_SCALE * 1.02,
-      TILE_D * HAND_SCALE * 1.6,
-      TILE_H * HAND_SCALE * 1.12,
+      TILE_W * 1.02,
+      TILE_D * 1.6,
+      TILE_H * 1.12,
     );
     const hitBoxMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -941,6 +955,19 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
 
     const mySeat = view.mySeat;
     const relSeat = (seat: Seat): number => (seat - mySeat + 4) % 4; // 0=下, 1=右, 2=上, 3=左
+    const handScale = isPhoneLandscape ? PHONE_HAND_SCALE : HAND_SCALE;
+    const handBaseY = isPhoneLandscape ? PHONE_HAND_BASE_Y : HAND_BASE_Y;
+    const handBaseZ = isPhoneLandscape ? PHONE_HAND_BASE_Z : HAND_BASE_Z;
+    const handRotX = isPhoneLandscape ? PHONE_HAND_ROT_X : HAND_ROT_X;
+    // 手机横屏在保证四角与通道零重叠的前提下，按比例放大牌墙、牌河、副露与对手手牌（+12% ~ +14%）
+    const wallScale = isPhoneLandscape ? 0.72 : WALL_SCALE;
+    const wallRadius = isPhoneLandscape ? 5.56 : WALL_RADIUS;
+    const wallStep = TILE_W * wallScale + 0.014;
+    const oppMeldScale = isPhoneLandscape ? 0.9 : 0.8;
+    const oppMeldAxis = isPhoneLandscape ? 6.88 : 6.75;
+    const oppHandScale = isPhoneLandscape ? 0.96 : 0.86;
+    const oppStandAxis = isPhoneLandscape ? 7.72 : 7.55;
+    const oppRevealAxis = isPhoneLandscape ? 7.62 : 7.45;
 
     // 清理旧动态牌组（保留共享 Geometry & Material，零 GC 抖动）
     while (eng.dynamicRoot.children.length > 0) {
@@ -1039,9 +1066,9 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
         bottomUnderBaidaPresent = true;
       }
       const rel = relSeat(slot.ws);
-      const { x: px, z: pz, rotY } = getWallSlotWorldPos(rel, slot.stackIdx);
-      const wt = createTileMeshGroup(null, { faceDown: true, scale: WALL_SCALE });
-      wt.position.set(px, TILE_D * WALL_SCALE * (slot.layer + 1), pz);
+      const { x: px, z: pz, rotY } = getWallSlotWorldPos(rel, slot.stackIdx, wallRadius, wallStep);
+      const wt = createTileMeshGroup(null, { faceDown: true, scale: wallScale });
+      wt.position.set(px, TILE_D * wallScale * (slot.layer + 1), pz);
       wt.rotation.y = rotY;
       eng.dynamicRoot.add(wt);
     }
@@ -1050,10 +1077,10 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     // 若摸到翻出百搭那个位置还没人胡，自动凌空飞移到最后一张余牌的右侧平放！）
     const roundKey = `${view.roomId}#${view.roundNumber}`;
     const baidaRel = relSeat(baidaWallSeat);
-    const { x: bx, z: bz, rotY: bRotY } = getWallSlotWorldPos(baidaRel, baidaStackIdx);
+    const { x: bx, z: bz, rotY: bRotY } = getWallSlotWorldPos(baidaRel, baidaStackIdx, wallRadius, wallStep);
     const baidaRevealed = intro.stage !== 'dice';
-    const baidaScale = baidaRevealed ? WALL_SCALE * 1.08 : WALL_SCALE;
-    const baidaBaseY = bottomUnderBaidaPresent ? TILE_D * WALL_SCALE : 0.01;
+    const baidaScale = baidaRevealed ? wallScale * 1.08 : wallScale;
+    const baidaBaseY = bottomUnderBaidaPresent ? TILE_D * wallScale : 0.01;
     const baidaRelocated =
       intro.stage === 'done' && drawnFromOrder >= computeBaidaRelocateThreshold(opening);
 
@@ -1063,6 +1090,8 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     const { x: tailX, z: tailZ, rotY: tailRotY } = getWallSlotWorldPos(
       tailRel,
       lastSlot.stackIdx + 1.18,
+      wallRadius,
+      wallStep,
     );
 
     const baidaMesh = createTileMeshGroup(view.baida, {
@@ -1120,7 +1149,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       const elapsed =
         eng.baidaMoveStartTime > 0 ? performance.now() - eng.baidaMoveStartTime : MOVE_DURATION_MS;
       if (elapsed < MOVE_DURATION_MS) {
-        const startPos = new THREE.Vector3(bx, TILE_D * WALL_SCALE, bz);
+        const startPos = new THREE.Vector3(bx, TILE_D * wallScale, bz);
         const endPos = new THREE.Vector3(tailX, 0.01, tailZ);
         baidaMesh.position.copy(startPos);
         baidaMesh.rotation.y = bRotY;
@@ -1155,38 +1184,38 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       const srcSlot = drawOrder[sourceIdx];
       if (srcSlot) {
         const srcRel = relSeat(srcSlot.ws);
-        const { x: sx, z: sz, rotY: sRotY } = getWallSlotWorldPos(srcRel, srcSlot.stackIdx);
+        const { x: sx, z: sz, rotY: sRotY } = getWallSlotWorldPos(srcRel, srcSlot.stackIdx, wallRadius, wallStep);
         const receiverSeat =
           intro.dealStep <= 12
             ? (((view.banker + intro.dealStep - 1) % 4) as Seat)
             : view.banker;
         const recvRel = relSeat(receiverSeat);
         const targetMap: Record<number, THREE.Vector3> = {
-          0: new THREE.Vector3(0, 1.0, HAND_BASE_Z - 0.5),
-          1: new THREE.Vector3(7.4, 0.7, 0),
-          2: new THREE.Vector3(0, 0.7, -7.4),
-          3: new THREE.Vector3(-7.4, 0.7, 0),
+          0: new THREE.Vector3(0, 1.0, handBaseZ - 0.5),
+          1: new THREE.Vector3(oppStandAxis - 0.15, 0.7, 0),
+          2: new THREE.Vector3(0, 0.7, -(oppStandAxis - 0.15)),
+          3: new THREE.Vector3(-(oppStandAxis - 0.15), 0.7, 0),
         };
         const burstGroup = new THREE.Group();
         const cols = intro.dealStep <= 12 ? 2 : 1;
         const layers = intro.dealStep <= 12 ? 2 : 1;
         for (let b = 0; b < cols; b++) {
           for (let ly = 0; ly < layers; ly++) {
-            const ft = createTileMeshGroup(null, { faceDown: true, scale: WALL_SCALE });
+            const ft = createTileMeshGroup(null, { faceDown: true, scale: wallScale });
             ft.position.set(
-              (b - (cols - 1) / 2) * WALL_STEP,
-              TILE_D * WALL_SCALE * (ly + 1),
+              (b - (cols - 1) / 2) * wallStep,
+              TILE_D * wallScale * (ly + 1),
               0,
             );
             burstGroup.add(ft);
           }
         }
         burstGroup.rotation.y = sRotY;
-        burstGroup.position.set(sx, TILE_D * WALL_SCALE, sz);
+        burstGroup.position.set(sx, TILE_D * wallScale, sz);
         eng.dynamicRoot.add(burstGroup);
         eng.dealFlyAnim = {
           group: burstGroup,
-          startPos: new THREE.Vector3(sx, TILE_D * WALL_SCALE, sz),
+          startPos: new THREE.Vector3(sx, TILE_D * wallScale, sz),
           endPos: targetMap[recvRel] ?? targetMap[0],
           startTime: performance.now(),
           durationMs: 185,
@@ -1197,9 +1226,10 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     }
 
     // --- C. 四方牌河（每行 6 张，四角严格留白绝不重叠；最新牌带悬浮金红箭头 + 抛牌弧线动效） ---
-    const riverScale = 0.78;
-    const stepCol = TILE_W * riverScale + 0.036;
-    const stepRow = TILE_H * riverScale + 0.044;
+    const riverScale = isPhoneLandscape ? 0.89 : 0.78;
+    const riverStartZ = isPhoneLandscape ? 2.56 : 2.4;
+    const stepCol = TILE_W * riverScale + (isPhoneLandscape ? 0.034 : 0.036);
+    const stepRow = TILE_H * riverScale + (isPhoneLandscape ? 0.042 : 0.044);
     if (roundKey !== eng.lastAnimatedRoundKey) {
       eng.lastAnimatedRoundKey = roundKey;
       eng.lastAnimatedSeq = 0;
@@ -1234,9 +1264,9 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
           scale: riverScale,
         });
 
-        // 本地相对坐标（col 向右，row 向外延伸；startZ=2.40 使内缘 2.02 > 排宽半长 1.82，四角零重叠）
+        // 本地相对坐标（col 向右，row 向外延伸；保证内缘严格大于半宽，四角零重叠）
         const localX = (col - 2.5) * stepCol;
-        const localZ = 2.4 + row * stepRow;
+        const localZ = riverStartZ + row * stepRow;
 
         let wx = 0;
         let wz = 0;
@@ -1271,10 +1301,10 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
           // 触发真实 3D 抛牌弧线动画
           if (isFreshDiscard) {
             const originMap: Record<number, THREE.Vector3> = {
-              0: new THREE.Vector3(0, 1.35, HAND_BASE_Z),
-              1: new THREE.Vector3(7.2, 1.35, 0),
-              2: new THREE.Vector3(0, 1.35, -7.2),
-              3: new THREE.Vector3(-7.2, 1.35, 0),
+              0: new THREE.Vector3(0, 1.35, handBaseZ),
+              1: new THREE.Vector3(oppStandAxis - 0.3, 1.35, 0),
+              2: new THREE.Vector3(0, 1.35, -(oppStandAxis - 0.3)),
+              3: new THREE.Vector3(-(oppStandAxis - 0.3), 1.35, 0),
             };
             eng.lastDiscardAnim = {
               group: tg,
@@ -1295,7 +1325,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       if (melds.length === 0) return;
       const rel = relSeat(seat);
       if (rel === 0) return;
-      const mScale = 0.8;
+      const mScale = oppMeldScale;
       const tStep = TILE_W * mScale + 0.03;
       const gGap = 0.24;
 
@@ -1315,13 +1345,13 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
           cursor += tStep;
 
           if (rel === 1) {
-            tg.position.set(6.75, faceDown ? TILE_D * mScale : 0.01, -5.6 + localOffset);
+            tg.position.set(oppMeldAxis, faceDown ? TILE_D * mScale : 0.01, -5.6 + localOffset);
             tg.rotation.y = Math.PI / 2;
           } else if (rel === 2) {
-            tg.position.set(-6.4 + localOffset, faceDown ? TILE_D * mScale : 0.01, -6.75);
+            tg.position.set(-6.4 + localOffset, faceDown ? TILE_D * mScale : 0.01, -oppMeldAxis);
             tg.rotation.y = Math.PI;
           } else {
-            tg.position.set(-6.75, faceDown ? TILE_D * mScale : 0.01, 5.6 - localOffset);
+            tg.position.set(-oppMeldAxis, faceDown ? TILE_D * mScale : 0.01, 5.6 - localOffset);
             tg.rotation.y = -Math.PI / 2;
           }
           eng.dynamicRoot.add(tg);
@@ -1350,7 +1380,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
         intro.stage === 'done' || intro.stage === 'flip_baida'
           ? fullCount
           : Math.min(fullCount, introCounts[seat]);
-      const oScale = 0.86;
+      const oScale = oppHandScale;
       const step = TILE_W * oScale + 0.03;
 
       for (let i = 0; i < count; i++) {
@@ -1365,28 +1395,28 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
         if (reveal) {
           // 摊牌平放
           if (rel === 1) {
-            tg.position.set(7.45, 0.01, -offset);
+            tg.position.set(oppRevealAxis, 0.01, -offset);
             tg.rotation.y = Math.PI / 2;
           } else if (rel === 2) {
-            tg.position.set(-offset, 0.01, -7.45);
+            tg.position.set(-offset, 0.01, -oppRevealAxis);
             tg.rotation.y = Math.PI;
           } else {
-            tg.position.set(-7.45, 0.01, offset);
+            tg.position.set(-oppRevealAxis, 0.01, offset);
             tg.rotation.y = -Math.PI / 2;
           }
         } else {
           // 正常对局：牌直立，翠玉牌背朝外、正面朝向各自玩家
           const standY = (TILE_H * oScale) / 2 + 0.02;
           if (rel === 1) {
-            tg.position.set(7.55, standY, -offset);
+            tg.position.set(oppStandAxis, standY, -offset);
             tg.rotation.set(0, Math.PI / 2, 0);
             tg.rotateX(Math.PI / 2);
           } else if (rel === 2) {
-            tg.position.set(-offset, standY, -7.55);
+            tg.position.set(-offset, standY, -oppStandAxis);
             tg.rotation.set(0, Math.PI, 0);
             tg.rotateX(Math.PI / 2);
           } else {
-            tg.position.set(-7.55, standY, offset);
+            tg.position.set(-oppStandAxis, standY, offset);
             tg.rotation.set(0, -Math.PI / 2, 0);
             tg.rotateX(Math.PI / 2);
           }
@@ -1403,18 +1433,24 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       intro.stage === 'done'
         ? displayHand
         : activeDealPool.slice(0, Math.min(activeDealPool.length, introCounts[mySeat]));
-    const handStep = TILE_W * HAND_SCALE + 0.036;
+    const handStep = TILE_W * handScale + 0.036;
     const isMyTurn = intro.stage === 'done' && view.phase === 'PLAYING' && view.turn === mySeat;
     const hasDrawnGap =
       isMyTurn && myData.lastDrawnTile !== null && visibleMyHand.length % 3 === 2;
     const extraGap = hasDrawnGap ? 0.34 : 0;
     const handSpanW =
       visibleMyHand.length > 0
-        ? (visibleMyHand.length - 1) * handStep + TILE_W * HAND_SCALE + extraGap
+        ? (visibleMyHand.length - 1) * handStep + TILE_W * handScale + extraGap
         : 0;
 
     // 计算本家副露总宽（同行紧邻手牌右侧平摊，与真实麻将桌一致）
-    const myMeldScale = myMelds.length >= 3 ? 0.76 : 0.86;
+    const myMeldScale = isPhoneLandscape
+      ? myMelds.length >= 3
+        ? 0.92
+        : 1.04
+      : myMelds.length >= 3
+        ? 0.76
+        : 0.86;
     const myMeldStep = TILE_W * myMeldScale + 0.028;
     const myMeldGroupGap = myMelds.length >= 3 ? 0.16 : 0.22;
     let meldSpanW = 0;
@@ -1441,32 +1477,33 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       const isSel = intro.stage === 'done' && selectedIdx === idx;
       const isNewlyDealt = intro.stage === 'dealing' && idx >= prevIntroCount;
       const baseX =
-        startX + (TILE_W * HAND_SCALE) / 2 + idx * handStep + (isLastDrawn ? extraGap : 0);
-      const baseY = HAND_BASE_Y;
-      const baseZ = HAND_BASE_Z;
+        startX + (TILE_W * handScale) / 2 + idx * handStep + (isLastDrawn ? extraGap : 0);
+      const baseY = handBaseY;
+      const baseZ = handBaseZ;
 
       const wrapper = new THREE.Group();
       wrapper.position.set(baseX, isNewlyDealt ? baseY - 0.36 : baseY, baseZ);
-      // 朝向镜头约 55° 立体倾角（完整露出整张瓷面、底边圆角与顶部翠玉牌背厚度）
-      wrapper.rotation.set(HAND_ROT_X, 0, 0);
+      // 朝向镜头立体倾角（完整露出整张瓷面、底边圆角与顶部翠玉牌背厚度）
+      wrapper.rotation.set(handRotX, 0, 0);
 
       const tileMesh = createTileMeshGroup(tile, {
         isBaida: baidaRevealed && tile === view.baida,
         rimType: isSel ? 'gold' : isRec ? 'rec' : 'none',
-        scale: HAND_SCALE,
+        scale: handScale,
       });
-      tileMesh.position.set(0, -TILE_D * HAND_SCALE * 0.5, 0);
+      tileMesh.position.set(0, -TILE_D * handScale * 0.5, 0);
       wrapper.add(tileMesh);
 
       // 听牌提示翠绿光珠（悬浮于该牌顶缘）
       if (isMyTurn && tingDiscardTiles.has(tile)) {
         const dot = new THREE.Mesh(eng.tingDotGeo, eng.tingDotMat);
-        dot.position.set(0, TILE_D * HAND_SCALE * 0.45, -TILE_H * HAND_SCALE * 0.6);
+        dot.position.set(0, TILE_D * handScale * 0.45, -TILE_H * handScale * 0.6);
         wrapper.add(dot);
       }
 
       // 复用共享触控碰撞盒（零 GPU 内存分配）
       const hitMesh = new THREE.Mesh(eng.hitBoxGeo, eng.hitBoxMat);
+      hitMesh.scale.setScalar(handScale);
       hitMesh.userData.handIndex = idx;
       wrapper.add(hitMesh);
 
@@ -1488,6 +1525,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     // 本家副露平摊在手牌右侧同一前景行
     if (myMelds.length > 0) {
       let cursor = startX + handSpanW + handMeldGap + (TILE_W * myMeldScale) / 2;
+      const myMeldZ = isPhoneLandscape ? handBaseZ - 0.55 : handBaseZ - 0.15;
       for (const m of myMelds) {
         const count = m.type === 'pong' ? 3 : 4;
         for (let k = 0; k < count; k++) {
@@ -1498,7 +1536,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
             rimType: isMatch ? 'cyan' : 'none',
             scale: myMeldScale,
           });
-          tg.position.set(cursor, faceDown ? TILE_D * myMeldScale : 0.01, HAND_BASE_Z - 0.15);
+          tg.position.set(cursor, faceDown ? TILE_D * myMeldScale : 0.01, myMeldZ);
           tg.rotation.y = 0;
           eng.dynamicRoot.add(tg);
           cursor += myMeldStep;
@@ -1506,7 +1544,7 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
         cursor += myMeldGroupGap;
       }
     }
-  }, [view, tileStyle, displayHand, dealingHand, intro.stage, intro.dealStep, selectedIdx, selectedTile, recommendedTile, tingDiscardTiles]);
+  }, [view, tileStyle, displayHand, dealingHand, intro.stage, intro.dealStep, selectedIdx, selectedTile, recommendedTile, tingDiscardTiles, isPhoneLandscape]);
 
   return (
     <div

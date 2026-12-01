@@ -16,6 +16,7 @@ import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.view.DisplayCutout;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -78,6 +79,12 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.setBackgroundColor(0xFF091310);
+        webView.setOnApplyWindowInsetsListener((view, insets) -> {
+            WebView page = (WebView) view;
+            WindowInsets rootInsets = page.getRootWindowInsets();
+            syncSafeAreaInsets(page, rootInsets != null ? rootInsets : insets);
+            return page.onApplyWindowInsets(insets);
+        });
         setContentView(webView);
 
         WebSettings settings = webView.getSettings();
@@ -86,6 +93,7 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        settings.setUseWideViewPort(true);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
@@ -207,7 +215,49 @@ public class MainActivity extends Activity {
         );
     }
 
+    @SuppressWarnings("deprecation")
+    private void syncSafeAreaInsets(WebView page, WindowInsets insets) {
+        String url = page.getUrl();
+        if (insets == null || url == null) return;
+        Uri uri = Uri.parse(url);
+        if (!"http".equals(uri.getScheme()) || !VIRTUAL_HOST.equals(uri.getHost())) return;
+
+        int top = 0;
+        int right = 0;
+        int bottom = 0;
+        int left = 0;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            DisplayCutout cutout = insets.getDisplayCutout();
+            if (cutout != null) {
+                top = cutout.getSafeInsetTop();
+                right = cutout.getSafeInsetRight();
+                bottom = cutout.getSafeInsetBottom();
+                left = cutout.getSafeInsetLeft();
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            bottom = Math.max(bottom, insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            bottom = Math.max(bottom, insets.getMandatorySystemGestureInsets().bottom);
+        }
+
+        float density = page.getResources().getDisplayMetrics().density;
+        String script = "(function(){"
+            + "var style=document.documentElement.style;"
+            + "style.setProperty('--native-safe-top','" + top / density + "px');"
+            + "style.setProperty('--native-safe-right','" + right / density + "px');"
+            + "style.setProperty('--native-safe-bottom','" + bottom / density + "px');"
+            + "style.setProperty('--native-safe-left','" + left / density + "px');"
+            + "})()";
+        page.evaluateJavascript(script, null);
+    }
+
     private class LocalAssetWebViewClient extends WebViewClient {
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            syncSafeAreaInsets(view, view.getRootWindowInsets());
+        }
+
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();

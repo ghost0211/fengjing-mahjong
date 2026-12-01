@@ -6,6 +6,8 @@ import {
   type LocalRecordEntry,
   type VoiceId,
 } from '@fengjing/protocol';
+import { isAndroidApkEnv } from '../net/androidLan.js';
+import { isIosApp } from '../net/iosApp.js';
 
 export type TableSkin = 'jade' | 'cinnabar' | 'night-blue';
 export type TileStyle = 'jade-ivory' | 'obsidian-gold' | 'celadon-porcelain';
@@ -54,6 +56,10 @@ const VALID_TILE_STYLES: readonly TileStyle[] = [
   'celadon-porcelain',
 ];
 
+export function is3DOnlyClient(): boolean {
+  return isIosApp() || isAndroidApkEnv();
+}
+
 export function loadSettings(): UserSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
@@ -72,6 +78,7 @@ export function loadSettings(): UserSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      viewMode: is3DOnlyClient() ? '3d' : parsed.viewMode === '2d' ? '2d' : '3d',
       voiceId,
       gender: voiceIdToGender(voiceId),
       tileStyle,
@@ -85,7 +92,8 @@ export function loadSettings(): UserSettings {
 
 export function saveSettings(settings: UserSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    const normalized = is3DOnlyClient() ? { ...settings, viewMode: '3d' as const } : settings;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(normalized));
   } catch {
     // ignore storage quota errors
   }

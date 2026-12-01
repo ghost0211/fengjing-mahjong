@@ -14,7 +14,7 @@ import {
 import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
 import type { ServerLanInfo, SessionMode } from '../hooks/useGameClient.js';
 import type { ConnectionStatus } from '../net/wsClient.js';
-import type { TableSkin, UserSettings } from '../utils/storage.js';
+import { is3DOnlyClient, type TableSkin, type UserSettings } from '../utils/storage.js';
 import { MahjongTile } from './MahjongTile.js';
 
 interface LobbyScreenProps {
@@ -313,18 +313,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               <div>
                 <div className="salon-kicker-row">
                   <span className="mode-badge">纯离线 · 零流量</span>
-                  <button
-                    type="button"
-                    className="view-mode-pill"
-                    onClick={() =>
-                      onUpdateSettings({
-                        viewMode: settings.viewMode === '2d' ? '3d' : '2d',
-                      })
-                    }
-                    title="点击切换 3D 立体实景 / 2.5D 清晰平面"
-                  >
-                    {settings.viewMode === '2d' ? '当前：2.5D 平面' : '当前：3D 立体实景'}
-                  </button>
+                  {!is3DOnlyClient() && (
+                    <button
+                      type="button"
+                      className="view-mode-pill"
+                      onClick={() =>
+                        onUpdateSettings({
+                          viewMode: settings.viewMode === '2d' ? '3d' : '2d',
+                        })
+                      }
+                      title="点击切换 3D 立体实景 / 2.5D 清晰平面"
+                    >
+                      {settings.viewMode === '2d' ? '当前：2.5D 平面' : '当前：3D 立体实景'}
+                    </button>
+                  )}
                 </div>
                 <h2 className="serif">单机开局 · 规则智算陪打</h2>
               </div>

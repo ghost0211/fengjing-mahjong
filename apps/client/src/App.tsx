@@ -11,6 +11,7 @@ import {
 import { WaitingRoom } from './components/WaitingRoom.js';
 import { useAppUpdater } from './hooks/useAppUpdater.js';
 import { useGameClient } from './hooks/useGameClient.js';
+import { isAndroidApkEnv } from './net/androidLan.js';
 import { getIosClipboardHandler } from './net/iosApp.js';
 
 export const App: React.FC = () => {
@@ -20,6 +21,7 @@ export const App: React.FC = () => {
     inGame: Boolean(client.gameView || client.roomState),
     onToast: client.showToast,
   });
+  const [isAndroidApp] = useState(isAndroidApkEnv);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -97,7 +99,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="app-shell">
+    <div className={isAndroidApp ? 'app-shell is-android-app' : 'app-shell'}>
       {client.gameView ? (
         <>
           <GameTable

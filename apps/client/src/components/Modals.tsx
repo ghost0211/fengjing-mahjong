@@ -12,7 +12,7 @@ import {
 } from '@fengjing/protocol';
 import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
 import { formatBytes, pickPlatformDownloadUrl } from '../net/updater.js';
-import type { TableSkin, TileStyle, UserSettings } from '../utils/storage.js';
+import { is3DOnlyClient, type TableSkin, type TileStyle, type UserSettings } from '../utils/storage.js';
 import { audioEngine } from '../utils/audio.js';
 import { MahjongTile } from './MahjongTile.js';
 
@@ -37,16 +37,19 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   const loser = s.loserSeat !== null ? view.seats[s.loserSeat] : null;
 
   return (
-    <div className="modal-backdrop">
+    <div className="modal-backdrop settlement-backdrop">
       <div className="modal-card modal-lg settlement-card">
         <div className="settlement-hero">
           <div className="settlement-badge">第 {s.roundNumber} 局结算</div>
           <h2 className="serif">
-            {s.isDraw
-              ? '本局流局 · 庄家连庄'
-              : s.isRobbingKong
-                ? `⚡ ${winner?.name} 抢杠胡！（${loser?.name} 包三家）`
-                : `🎉 ${winner?.name} 自摸胡牌！`}
+            {s.isDraw ? (
+              '本局流局 · 庄家连庄'
+            ) : s.isRobbingKong ? (
+              <>⚡ <span className="settlement-result-name" title={winner?.name}>{winner?.name}</span> 抢杠胡！
+                （<span className="settlement-result-name" title={loser?.name}>{loser?.name}</span> 包三家）</>
+            ) : (
+              <>🎉 <span className="settlement-result-name" title={winner?.name}>{winner?.name}</span> 自摸胡牌！</>
+            )}
           </h2>
 
           {!s.isDraw && (
@@ -79,14 +82,18 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
             return (
               <div className={`settle-row ${isWin ? 'winner' : ''}`} key={seat}>
                 <div className="settle-player-meta">
-                  <span className="settle-wind">{WIND_LABELS[(s.bankerSeat - seat + 4) % 4]}</span>
-                  <strong>{p.name}</strong>
-                  {seat === s.bankerSeat && <span className="banker-seal">庄</span>}
-                  {isWin && <span className="win-pill">胡</span>}
-                  <span className={`settle-delta ${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}`}>
-                    {delta > 0 ? `+${delta}` : delta}
-                  </span>
-                  <span className="settle-total">总分 {s.totalScores[seat]}</span>
+                  <div className="settle-player-name">
+                    <span className="settle-wind">{WIND_LABELS[(s.bankerSeat - seat + 4) % 4]}</span>
+                    <strong title={p.name}>{p.name}</strong>
+                    {seat === s.bankerSeat && <span className="banker-seal">庄</span>}
+                    {isWin && <span className="win-pill">胡</span>}
+                  </div>
+                  <div className="settle-player-score">
+                    <span className={`settle-delta ${delta > 0 ? 'pos' : delta < 0 ? 'neg' : ''}`}>
+                      {delta > 0 ? `+${delta}` : delta}
+                    </span>
+                    <span className="settle-total">总分 {s.totalScores[seat]}</span>
+                  </div>
                 </div>
                 <div className="settle-tiles-row">
                   {s.allMelds[seat].map((m, mi) => (
@@ -352,7 +359,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="field-label">
-          <span>3D / 2.5D 麻将牌材质风格（实时切换）</span>
+          <span>{is3DOnlyClient() ? '麻将牌材质风格（实时切换）' : '3D / 2.5D 麻将牌材质风格（实时切换）'}</span>
           <div className="tile-style-picker">
             {TILE_STYLES.map((ts) => (
               <button
@@ -391,25 +398,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        <div className="field-label">
-          <span>牌桌渲染视角</span>
-          <div className="toggle-row">
-            <button
-              type="button"
-              className={`btn btn-sm ${settings.viewMode === '3d' ? 'btn-gold' : 'btn-outline'}`}
-              onClick={() => onUpdate({ viewMode: '3d' })}
-            >
-              3D 立体实景（推荐平板/电脑）
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${settings.viewMode === '2d' ? 'btn-gold' : 'btn-outline'}`}
-              onClick={() => onUpdate({ viewMode: '2d' })}
-            >
-              2.5D 清晰平面
-            </button>
+        {!is3DOnlyClient() && (
+          <div className="field-label">
+            <span>牌桌渲染视角</span>
+            <div className="toggle-row">
+              <button
+                type="button"
+                className={`btn btn-sm ${settings.viewMode === '3d' ? 'btn-gold' : 'btn-outline'}`}
+                onClick={() => onUpdate({ viewMode: '3d' })}
+              >
+                3D 立体实景（推荐平板/电脑）
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${settings.viewMode === '2d' ? 'btn-gold' : 'btn-outline'}`}
+                onClick={() => onUpdate({ viewMode: '2d' })}
+              >
+                2.5D 清晰平面
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="field-label">
           <span>默认机器人强度</span>

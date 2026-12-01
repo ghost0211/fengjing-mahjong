@@ -597,10 +597,10 @@ export function createFeltTexture(skin: TableSkin): THREE.CanvasTexture {
   ctx.lineWidth = 2;
   ctx.strokeRect(62, 62, size - 124, size - 124);
 
-  // 牌河内框细线（贴合 3 行 18 张弃牌与左上角百搭台外围）
+  // 牌河内框细线（贴合 3 行 18 张弃牌外围）
   ctx.strokeStyle = 'rgba(216, 181, 108, 0.18)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(262, 262, size - 524, size - 524);
+  ctx.strokeRect(244, 244, size - 488, size - 488);
 
   // 中央淡雅水印「枫泾麻将」
   ctx.fillStyle = 'rgba(245, 221, 160, 0.07)';
