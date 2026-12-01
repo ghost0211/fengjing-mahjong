@@ -32,7 +32,7 @@ const minNativeVersion = (process.env.MIN_NATIVE_VERSION || '2.3.0').trim().repl
 const repo = process.env.GITHUB_REPOSITORY || 'ghost0211/fengjing-mahjong';
 const notes = (
   process.env.RELEASE_NOTES ||
-  `枫泾麻将 ${tag} 热更新与稳定性修复：\n• 彻底加固微信离线口令直连全链路（改用 Blob.stream().pipeThrough 并为压缩/解压/WebRTC Offer/Answer 全部增加硬超时保护与自动回退，杜绝卡在「正在探测网络并生成口令」）；\n• 安卓端新增原生系统剪贴板桥接（ClipboardManager），生成口令后一键可靠复制，不再受非 HTTPS 或异步手势限制；\n• 修复安卓 WebView 热更新重载可能命中旧缓存的问题，并支持切回前台自动静默检查更新。`
+  `枫泾麻将 ${tag} 移动端体验与 iOS 客户端升级：\n• 新增 iOS / iPadOS 原生横屏客户端工程（离线牌桌、3D 实景、语音包、局域网邀请链接直连与原生剪贴板）；\n• 全面重构手机横屏界面：大厅、等候室、结算弹窗同屏紧凑适配，牌桌顶部工具收纳至「更多」菜单；\n• 手机横屏 3D 牌桌视角与手牌/牌河/牌墙/副露等比放大，触摸点选更跟手，安卓/iOS 原生端默认 3D 立体实景；\n• 安卓新版 APK 新增挖孔屏与底部手势条原生安全区注入，以及「局域网/IP」粘贴房主链接自动识别地址与 6 位房号。`
 ).trim();
 
 mkdirSync(outDir, { recursive: true });
