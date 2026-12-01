@@ -1292,12 +1292,28 @@
 
 .meld-group {
   position: relative;
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-columns: max-content;
   gap: 1px;
   padding: 2px;
   border-radius: 5px;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--line);
+}
+
+.meld-group-kong {
+  padding-top: 8px;
+}
+
+.meld-tile {
+  grid-row: 1;
+  display: flex;
+}
+
+.meld-tile-stacked {
+  position: relative;
+  z-index: 1;
+  transform: translateY(-6px);
 }
 
 .meld-label {

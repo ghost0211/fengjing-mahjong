@@ -21,6 +21,7 @@ import {
   type Tile,
 } from '@fengjing/protocol';
 import { audioEngine, resolveWinAnnouncement } from '../utils/audio.js';
+import { getMeldTilePlacements } from '../utils/meldLayout.js';
 import type { VoiceChatController } from '../hooks/useGameClient.js';
 import { is3DOnlyClient, type UserSettings } from '../utils/storage.js';
 import {
@@ -462,26 +463,28 @@ export const GameTable: React.FC<GameTableProps> = ({
     if (melds.length === 0) return null;
     return (
       <div className={`meld-strip ${compact ? 'compact' : ''}`}>
-        {melds.map((m, i) => {
-          const tileCount = m.type === 'pong' ? 3 : 4;
-          return (
-            <div className="meld-group" key={`${m.type}-${i}`}>
-              {Array.from({ length: tileCount }).map((_, k) => {
-                const faceDown = m.type === 'an_kong' && (m.tile === null || k < 3);
-                return (
-                  <MahjongTile
-                    key={k}
-                    tile={faceDown ? null : m.tile}
-                    faceDown={faceDown}
-                    size={compact ? 'mini' : 'meld'}
-                    highlighted={!faceDown && selectedTile !== null && m.tile === selectedTile}
-                  />
-                );
-              })}
-              <span className="meld-label">{MELD_TAG[m.type]}</span>
-            </div>
-          );
-        })}
+        {melds.map((meld, i) => (
+          <div
+            className={meld.type === 'pong' ? 'meld-group' : 'meld-group meld-group-kong'}
+            key={`${meld.type}-${i}`}
+          >
+            {getMeldTilePlacements(meld).map(({ column, stacked, tile, faceDown }) => (
+              <div
+                className={stacked ? 'meld-tile meld-tile-stacked' : 'meld-tile'}
+                key={stacked ? 'stacked' : column}
+                style={{ gridColumn: column + 1 }}
+              >
+                <MahjongTile
+                  tile={tile}
+                  faceDown={faceDown}
+                  size={compact ? 'mini' : 'meld'}
+                  highlighted={tile !== null && tile === selectedTile}
+                />
+              </div>
+            ))}
+            <span className="meld-label">{MELD_TAG[meld.type]}</span>
+          </div>
+        ))}
       </div>
     );
   };

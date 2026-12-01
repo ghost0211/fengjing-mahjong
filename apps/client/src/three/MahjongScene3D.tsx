@@ -9,6 +9,7 @@ import {
   type Seat,
   type Tile,
 } from '@fengjing/protocol';
+import { getMeldTilePlacements, MELD_COLUMNS } from '../utils/meldLayout.js';
 import type { TableSkin, TileStyle } from '../utils/storage.js';
 import {
   TILE_D,
@@ -1320,7 +1321,27 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       });
     }
 
-    // --- D. 三家对手副露区（本家副露在 F 段与手牌同行右置排布，彻底避免遮挡） ---
+    const createMeldGroup = (meld: Meld, scale: number, columnStep: number): THREE.Group => {
+      const group = new THREE.Group();
+      const tileThickness = TILE_D * scale;
+      for (const { column, stacked, tile, faceDown } of getMeldTilePlacements(meld)) {
+        const tileGroup = createTileMeshGroup(tile, {
+          faceDown,
+          rimType: tile !== null && tile === selectedTile ? 'cyan' : 'none',
+          scale,
+        });
+        const stackHeight = stacked ? tileThickness : 0;
+        tileGroup.position.set(
+          column * columnStep,
+          0.01 + stackHeight + (faceDown ? tileThickness : 0),
+          0,
+        );
+        group.add(tileGroup);
+      }
+      return group;
+    };
+
+    // --- D. 三家对手副露区（本家副露在 F 段与手牌同行右置排布） ---
     const placeOpponentMelds = (seat: Seat, melds: Meld[]) => {
       if (melds.length === 0) return;
       const rel = relSeat(seat);
@@ -1330,33 +1351,20 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       const gGap = 0.24;
 
       let cursor = 0;
-      for (const m of melds) {
-        const count = m.type === 'pong' ? 3 : 4;
-        for (let k = 0; k < count; k++) {
-          const faceDown = m.type === 'an_kong' && (m.tile === null || k < 3);
-          const isMatch = !faceDown && selectedTile !== null && m.tile === selectedTile;
-          const tg = createTileMeshGroup(faceDown ? null : m.tile, {
-            faceDown,
-            rimType: isMatch ? 'cyan' : 'none',
-            scale: mScale,
-          });
-
-          const localOffset = cursor;
-          cursor += tStep;
-
-          if (rel === 1) {
-            tg.position.set(oppMeldAxis, faceDown ? TILE_D * mScale : 0.01, -5.6 + localOffset);
-            tg.rotation.y = Math.PI / 2;
-          } else if (rel === 2) {
-            tg.position.set(-6.4 + localOffset, faceDown ? TILE_D * mScale : 0.01, -oppMeldAxis);
-            tg.rotation.y = Math.PI;
-          } else {
-            tg.position.set(-oppMeldAxis, faceDown ? TILE_D * mScale : 0.01, 5.6 - localOffset);
-            tg.rotation.y = -Math.PI / 2;
-          }
-          eng.dynamicRoot.add(tg);
+      for (const meld of melds) {
+        const group = createMeldGroup(meld, mScale, -tStep);
+        if (rel === 1) {
+          group.position.set(oppMeldAxis, 0, -5.6 + cursor);
+          group.rotation.y = Math.PI / 2;
+        } else if (rel === 2) {
+          group.position.set(-6.4 + cursor, 0, -oppMeldAxis);
+          group.rotation.y = Math.PI;
+        } else {
+          group.position.set(-oppMeldAxis, 0, 5.6 - cursor);
+          group.rotation.y = -Math.PI / 2;
         }
-        cursor += gGap;
+        eng.dynamicRoot.add(group);
+        cursor += MELD_COLUMNS * tStep + gGap;
       }
     };
 
@@ -1453,15 +1461,11 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
         : 0.86;
     const myMeldStep = TILE_W * myMeldScale + 0.028;
     const myMeldGroupGap = myMelds.length >= 3 ? 0.16 : 0.22;
-    let meldSpanW = 0;
-    if (myMelds.length > 0) {
-      let tileTotal = 0;
-      for (const m of myMelds) tileTotal += m.type === 'pong' ? 3 : 4;
-      meldSpanW =
-        (tileTotal - 1) * myMeldStep +
+    const meldSpanW = myMelds.length > 0
+      ? (myMelds.length * MELD_COLUMNS - 1) * myMeldStep +
         TILE_W * myMeldScale +
-        (myMelds.length - 1) * myMeldGroupGap;
-    }
+        (myMelds.length - 1) * myMeldGroupGap
+      : 0;
     const handMeldGap = myMelds.length > 0 && visibleMyHand.length > 0 ? 0.48 : 0;
     const combinedW = handSpanW + handMeldGap + meldSpanW;
     const startX = -combinedW / 2;
@@ -1526,22 +1530,11 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     if (myMelds.length > 0) {
       let cursor = startX + handSpanW + handMeldGap + (TILE_W * myMeldScale) / 2;
       const myMeldZ = isPhoneLandscape ? handBaseZ - 0.55 : handBaseZ - 0.15;
-      for (const m of myMelds) {
-        const count = m.type === 'pong' ? 3 : 4;
-        for (let k = 0; k < count; k++) {
-          const faceDown = m.type === 'an_kong' && (m.tile === null || k < 3);
-          const isMatch = !faceDown && selectedTile !== null && m.tile === selectedTile;
-          const tg = createTileMeshGroup(faceDown ? null : m.tile, {
-            faceDown,
-            rimType: isMatch ? 'cyan' : 'none',
-            scale: myMeldScale,
-          });
-          tg.position.set(cursor, faceDown ? TILE_D * myMeldScale : 0.01, myMeldZ);
-          tg.rotation.y = 0;
-          eng.dynamicRoot.add(tg);
-          cursor += myMeldStep;
-        }
-        cursor += myMeldGroupGap;
+      for (const meld of myMelds) {
+        const group = createMeldGroup(meld, myMeldScale, myMeldStep);
+        group.position.set(cursor, 0, myMeldZ);
+        eng.dynamicRoot.add(group);
+        cursor += MELD_COLUMNS * myMeldStep + myMeldGroupGap;
       }
     }
   }, [view, tileStyle, displayHand, dealingHand, intro.stage, intro.dealStep, selectedIdx, selectedTile, recommendedTile, tingDiscardTiles, isPhoneLandscape]);
