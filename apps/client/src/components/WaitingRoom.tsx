@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
   ASKING_TIMEOUT_OPTIONS,
+  DEFAULT_SCORE_CAP,
   DISCARD_TIMEOUT_OPTIONS,
   ROUND_LIMIT_OPTIONS,
+  SCORE_CAP_OPTIONS,
   WIND_LABELS,
   type BotArchetype,
   type BotLevel,
@@ -322,7 +324,6 @@ export const WaitingRoom: React.FC<WaitingRoomProps> = ({
             </div>
           )}
 
-          {/* 联机决策倒计时配置（出牌 10/15/20s + 碰杠决策 5/7/10s） */}
           <div className="room-config-card">
             <div className="room-config-row">
               <span className="room-config-label">局数</span>
@@ -339,6 +340,26 @@ export const WaitingRoom: React.FC<WaitingRoomProps> = ({
                       onClick={() => onSend({ type: 'SET_ROUND_LIMIT', roundLimit: limit })}
                     >
                       {limit === 'unlimited' ? '无限' : `${limit}局`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="room-config-row">
+              <span className="room-config-label">番数封顶</span>
+              <div className="timer-seg" role="group" aria-label="番数封顶">
+                {SCORE_CAP_OPTIONS.map((cap) => {
+                  const selected = (room.scoreCap ?? DEFAULT_SCORE_CAP) === cap;
+                  return (
+                    <button
+                      key={cap}
+                      type="button"
+                      disabled={!isHost || room.scoreCap === undefined}
+                      aria-pressed={selected}
+                      className={`timer-pill ${selected ? 'active' : ''}`}
+                      onClick={() => onSend({ type: 'SET_SCORE_CAP', scoreCap: cap })}
+                    >
+                      {cap === 'unlimited' ? '不限' : `${cap}倍`}
                     </button>
                   );
                 })}

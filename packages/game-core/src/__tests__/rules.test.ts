@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { TileId, computeOpeningDiceInfo, type Meld, type Seat, type Tile } from '@fengjing/protocol';
+import { SCORE_CAP_OPTIONS, TileId, computeOpeningDiceInfo, type Meld, type Seat, type Tile } from '@fengjing/protocol';
 import {
   RuleError,
   applyGameAction,
@@ -149,7 +149,7 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
     assert.equal(qingNoBaida.isLezi, true);
   });
 
-  it('字一色（乱字一色）无需面子结构，直接 16 勒子', () => {
+  it('字一色无需面子结构，有百搭时基础倍率为 16', () => {
     const hand = [East, East, South, West, West, North, Green, White, Red, East, South, North, Green, White];
     assert.equal(canWin(hand, [], Red), true);
     const res = calculateScore(hand, [], Red, {
@@ -157,7 +157,34 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
     });
     assert.equal(res.totalMultiplier, 16);
     assert.equal(res.isLezi, true);
-    assert.equal(res.fanItems[0].key, 'ZiYiSe');
+    assert.deepEqual(res.fanItems.map((fan) => fan.key), ['ZiYiSe']);
+    assert.equal(calculateScore(hand, [], Red, {
+      isZimo: true, isKongBloom: false, isRobbingKong: false, isTianHu: false, isDiHu: false, winningTile: White,
+    }, 32).isLezi, false);
+  });
+
+  it('全风向叠加无百搭、碰碰胡或杠开后按房间档位结算，听牌采用同一上限', () => {
+    const context = {
+      isZimo: true, isKongBloom: false, isRobbingKong: false, isTianHu: false, isDiHu: false, winningTile: White,
+    };
+    const hardHonors = [East, East, South, West, West, North, Green, White, West, East, South, North, Green, White];
+    const hardScore = calculateScore(hardHonors, [], Red, context, 'unlimited');
+    assert.equal(hardScore.totalMultiplier, 32);
+    assert.deepEqual(hardScore.fanItems.map((fan) => fan.key), ['ZiYiSe', 'NoBaida']);
+
+    const hand = [East, East, East, South, South, South, West, West, West, White, Man1];
+    const melds: Meld[] = [{ type: 'an_kong', tile: North, fromSeat: null }];
+    for (const scoreCap of SCORE_CAP_OPTIONS) {
+      const score = calculateScore(hand, melds, Man1, { ...context, isKongBloom: true }, scoreCap);
+      assert.deepEqual(score.fanItems.map((fan) => fan.key), ['ZiYiSe', 'PengPengHu', 'KongBloom']);
+      assert.equal(score.rawMultiplier, 128);
+      assert.equal(score.totalMultiplier, scoreCap === 'unlimited' ? 128 : scoreCap);
+      assert.equal(score.isLezi, scoreCap !== 'unlimited');
+
+      const wait = getWaitingTiles(hand.slice(0, -2).concat(Man1), melds, Man1, scoreCap)
+        .find((item) => item.tile === White);
+      assert.equal(wait?.totalMultiplier, scoreCap === 'unlimited' ? 64 : scoreCap);
+    }
   });
 
   it('百搭禁碰、禁明杠、禁暗杠、禁补杠，但允许玩家主动打出', () => {
@@ -187,7 +214,7 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
     assert.equal(state.turn, 1);
   });
 
-  it('修复旧漏洞 #4：天胡与地胡均可正确触发，且胡牌者下局坐庄', () => {
+  it('天胡、地胡各为 64 倍，叠加无百搭后按房间上限付分，且胡牌者下局坐庄', () => {
     // 天胡：庄家起手 14 张直接胡
     const bankerHand = [Man1, Man2, Man3, Pin4, Pin5, Pin6, Sou7, Sou8, Sou9, East, East, East, South];
     const customWall: Tile[] = [
@@ -199,14 +226,6 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
       South, // banker's 14th tile -> completes South pair -> TianHu!
       White, White, White,
     ];
-    const st = createRoundState(makeSeats(), { banker: 0, customWall });
-    assert.equal(st.selfPrompt?.canWin, true);
-    applyGameAction(st, 0, { type: 'WIN' });
-    assert.equal(st.phase, 'FINISHED');
-    assert.ok(st.settlement?.fanItems.some((f) => f.key === 'TianHu'));
-    assert.equal(st.settlement?.totalMultiplier, 16);
-    assert.equal(st.settlement?.nextBankerSeat, 0);
-
     // 地胡：庄家打 1 张废牌，闲家 1 首次摸牌直接自摸 -> DiHu + 闲家 1 下局坐庄
     const s1Hand = [Man1, Man2, Man3, Pin4, Pin5, Pin6, Sou7, Sou8, Sou9, East, East, East, West];
     const wallDiHu: Tile[] = [
@@ -219,14 +238,29 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
       West, // seat 1 1st draw -> completes West pair -> DiHu!
       Man5, Man5,
     ];
-    const st2 = createRoundState(makeSeats(), { banker: 0, customWall: wallDiHu });
-    applyGameAction(st2, 0, { type: 'DISCARD', tile: Man9 });
-    assert.equal(st2.turn, 1);
-    assert.equal(st2.selfPrompt?.canWin, true);
-    applyGameAction(st2, 1, { type: 'WIN' });
-    assert.ok(st2.settlement?.fanItems.some((f) => f.key === 'DiHu'));
-    assert.equal(st2.settlement?.totalMultiplier, 16);
-    assert.equal(st2.settlement?.nextBankerSeat, 1);
+    for (const scoreCap of SCORE_CAP_OPTIONS) {
+      const expected = scoreCap === 'unlimited' ? 128 : scoreCap;
+      const tianHu = createRoundState(makeSeats(), { banker: 0, customWall, scoreCap });
+      assert.equal(tianHu.selfPrompt?.canWin, true);
+      applyGameAction(tianHu, 0, { type: 'WIN' });
+      assert.equal(tianHu.phase, 'FINISHED');
+      assert.equal(tianHu.settlement?.fanItems.find((fan) => fan.key === 'TianHu')?.multiplier, 64);
+      assert.equal(tianHu.settlement?.rawMultiplier, 128);
+      assert.equal(tianHu.settlement?.totalMultiplier, expected);
+      assert.deepEqual(tianHu.settlement?.scoreDeltas, [3 * expected, -expected, -expected, -expected]);
+      assert.equal(tianHu.settlement?.nextBankerSeat, 0);
+
+      const diHu = createRoundState(makeSeats(), { banker: 0, customWall: wallDiHu, scoreCap });
+      applyGameAction(diHu, 0, { type: 'DISCARD', tile: Man9 });
+      assert.equal(diHu.turn, 1);
+      assert.equal(diHu.selfPrompt?.canWin, true);
+      applyGameAction(diHu, 1, { type: 'WIN' });
+      assert.equal(diHu.settlement?.fanItems.find((fan) => fan.key === 'DiHu')?.multiplier, 64);
+      assert.equal(diHu.settlement?.rawMultiplier, 128);
+      assert.equal(diHu.settlement?.totalMultiplier, expected);
+      assert.deepEqual(diHu.settlement?.scoreDeltas, [-expected, 3 * expected, -expected, -expected]);
+      assert.equal(diHu.settlement?.nextBankerSeat, 1);
+    }
   });
 
   it('修复旧漏洞 #5：抢杠胡补齐 14 张算分、包三家、多人顺位优先、上局庄家继续连庄', () => {

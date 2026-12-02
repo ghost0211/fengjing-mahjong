@@ -22,6 +22,7 @@ import {
 } from '@fengjing/protocol';
 import { audioEngine, resolveWinAnnouncement } from '../utils/audio.js';
 import { getMeldTilePlacements } from '../utils/meldLayout.js';
+import { getRiverCell, getRiverColumns } from '../utils/riverLayout.js';
 import type { VoiceChatController } from '../hooks/useGameClient.js';
 import { is3DOnlyClient, type UserSettings } from '../utils/storage.js';
 import {
@@ -368,8 +369,8 @@ export const GameTable: React.FC<GameTableProps> = ({
     if (!isMyTurn || !me.hand || me.hand.length + me.melds.length * 3 !== 14) {
       return new Map<Tile, WaitingTileInfo[]>();
     }
-    return getDiscardTingMap(me.hand, me.melds, view.baida);
-  }, [isMyTurn, me.hand, me.melds, view.baida]);
+    return getDiscardTingMap(me.hand, me.melds, view.baida, view.scoreCap);
+  }, [isMyTurn, me.hand, me.melds, view.baida, view.scoreCap]);
 
   const currentWaits: WaitingTileInfo[] = useMemo(() => {
     if (!me.hand) return [];
@@ -377,10 +378,10 @@ export const GameTable: React.FC<GameTableProps> = ({
       return discardTingMap.get(selectedTile) ?? [];
     }
     if (me.hand.length + me.melds.length * 3 === 13) {
-      return getWaitingTiles(me.hand, me.melds, view.baida);
+      return getWaitingTiles(me.hand, me.melds, view.baida, view.scoreCap);
     }
     return [];
-  }, [isMyTurn, selectedTile, discardTingMap, me.hand, me.melds, view.baida]);
+  }, [isMyTurn, selectedTile, discardTingMap, me.hand, me.melds, view.baida, view.scoreCap]);
 
   // 刚进入 13 张听牌状态时，播放清越玉磬听牌提示音
   const isStandingTing = Boolean(
@@ -496,18 +497,27 @@ export const GameTable: React.FC<GameTableProps> = ({
     const discards = view.seats[seat].discards;
     const isLastSeat = view.lastDiscard?.seat === seat;
     return (
-      <div className={`river-zone ${className}`}>
+      <div
+        className={`river-zone ${className}`}
+        style={{ gridTemplateColumns: `repeat(${getRiverColumns(discards.length)}, minmax(0, 1fr))` }}
+      >
         {discards.map((t, idx) => {
           const isLast = isLastSeat && idx === discards.length - 1;
+          const { row, column } = getRiverCell(idx);
           return (
-            <MahjongTile
+            <div
               key={`${seat}-d-${idx}`}
-              tile={t}
-              size="river"
-              isBaida={t === view.baida}
-              isLastDiscard={isLast}
-              highlighted={selectedTile !== null && t === selectedTile}
-            />
+              className="river-cell"
+              style={{ gridRow: row + 1, gridColumn: column + 1 }}
+            >
+              <MahjongTile
+                tile={t}
+                size="river"
+                isBaida={t === view.baida}
+                isLastDiscard={isLast}
+                highlighted={selectedTile !== null && t === selectedTile}
+              />
+            </div>
           );
         })}
       </div>
@@ -849,7 +859,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <div className="ting-item" key={w.tile}>
                     <MahjongTile tile={w.tile} size="mini" isBaida={w.tile === view.baida} />
                     <span className="ting-meta">
-                      余{remainingCounts[w.tile]} · {w.isLezi ? '勒子' : `${w.totalMultiplier}倍`}
+                      余{remainingCounts[w.tile]} · {w.totalMultiplier}倍{w.isLezi ? '封顶' : ''}
                     </span>
                   </div>
                 ))}
@@ -1051,7 +1061,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <div className="ting-item" key={w.tile}>
                   <MahjongTile tile={w.tile} size="mini" isBaida={w.tile === view.baida} />
                   <span className="ting-meta">
-                    余{remainingCounts[w.tile]} · {w.isLezi ? '勒子' : `${w.totalMultiplier}倍`}
+                    余{remainingCounts[w.tile]} · {w.totalMultiplier}倍{w.isLezi ? '封顶' : ''}
                   </span>
                 </div>
               ))}

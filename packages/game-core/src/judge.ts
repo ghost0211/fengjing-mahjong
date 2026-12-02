@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SCORE_CAP,
   FAN_LABELS,
   TILE_NONE,
   TILE_TYPE_COUNT,
@@ -7,11 +8,14 @@ import {
   type FanItem,
   type KongOption,
   type Meld,
+  type ScoreCap,
   type Tile,
 } from '@fengjing/protocol';
 import { canFormAllPongsHand, canFormStandardWin } from './handMath.js';
 
-export const LEZI_CAP = 16;
+/** 旧调用方使用的默认封顶值 */
+export const LEZI_CAP = DEFAULT_SCORE_CAP;
+export const ROBBING_KONG_MULTIPLIER = 16;
 
 export interface WinContext {
   isZimo: boolean;
@@ -204,50 +208,50 @@ export function canWinRobKong(
 }
 
 /**
- * 算番与结算倍率（严格遵循 docs/rules.md，勒子 16 封顶）。
+ * 番型倍率连乘，再按房间设置计算结算倍率。
  */
 export function calculateScore(
   hand: readonly Tile[],
   melds: readonly Meld[],
   baida: Tile,
   ctx: WinContext,
+  scoreCap: ScoreCap = DEFAULT_SCORE_CAP,
 ): ScoreEvaluation {
   const fanItems: FanItem[] = [];
 
   if (isAllHonors(hand, melds, baida)) {
     fanItems.push({ key: 'ZiYiSe', label: FAN_LABELS.ZiYiSe, multiplier: 16 });
-  } else {
-    if (isAllPongs(hand, melds, baida)) {
-      fanItems.push({ key: 'PengPengHu', label: FAN_LABELS.PengPengHu, multiplier: 4 });
-    }
-    if (isDaDiaoChe(hand, melds)) {
-      // 枫泾麻将禁吃，大吊车必然同时满足碰碰胡（×4）；大吊车本身 ×2，故有百搭 1×4×2=8，无百搭再×2=16（勒子）
-      fanItems.push({ key: 'DanDiao', label: FAN_LABELS.DanDiao, multiplier: 2 });
-    }
+  }
+  if (isAllPongs(hand, melds, baida)) {
+    fanItems.push({ key: 'PengPengHu', label: FAN_LABELS.PengPengHu, multiplier: 4 });
+  }
+  if (isDaDiaoChe(hand, melds)) {
+    // 禁吃的规则下，大吊车同时满足碰碰胡。
+    fanItems.push({ key: 'DanDiao', label: FAN_LABELS.DanDiao, multiplier: 2 });
+  }
 
-    if (isFullFlush(hand, melds, baida)) {
-      fanItems.push({ key: 'QingYiSe', label: FAN_LABELS.QingYiSe, multiplier: 8 });
-    }
+  if (isFullFlush(hand, melds, baida)) {
+    fanItems.push({ key: 'QingYiSe', label: FAN_LABELS.QingYiSe, multiplier: 8 });
+  }
 
-    const baidaCount = countTile(hand, baida);
-    if (baidaCount === 0) {
-      fanItems.push({ key: 'NoBaida', label: FAN_LABELS.NoBaida, multiplier: 2 });
-    } else if (baidaCount >= 3) {
-      fanItems.push({ key: 'ThreeBaidas', label: FAN_LABELS.ThreeBaidas, multiplier: 8 });
-    }
+  const baidaCount = countTile(hand, baida);
+  if (baidaCount === 0) {
+    fanItems.push({ key: 'NoBaida', label: FAN_LABELS.NoBaida, multiplier: 2 });
+  } else if (baidaCount >= 3) {
+    fanItems.push({ key: 'ThreeBaidas', label: FAN_LABELS.ThreeBaidas, multiplier: 8 });
   }
 
   if (ctx.isKongBloom) {
     fanItems.push({ key: 'KongBloom', label: FAN_LABELS.KongBloom, multiplier: 2 });
   }
   if (ctx.isRobbingKong) {
-    fanItems.push({ key: 'RobbingKong', label: FAN_LABELS.RobbingKong, multiplier: 16 });
+    fanItems.push({ key: 'RobbingKong', label: FAN_LABELS.RobbingKong, multiplier: ROBBING_KONG_MULTIPLIER });
   }
   if (ctx.isTianHu) {
-    fanItems.push({ key: 'TianHu', label: FAN_LABELS.TianHu, multiplier: 16 });
+    fanItems.push({ key: 'TianHu', label: FAN_LABELS.TianHu, multiplier: 64 });
   }
   if (ctx.isDiHu) {
-    fanItems.push({ key: 'DiHu', label: FAN_LABELS.DiHu, multiplier: 16 });
+    fanItems.push({ key: 'DiHu', label: FAN_LABELS.DiHu, multiplier: 64 });
   }
 
   if (fanItems.length === 0) {
@@ -259,8 +263,8 @@ export function calculateScore(
     rawMultiplier *= item.multiplier;
   }
 
-  const isLezi = rawMultiplier >= LEZI_CAP;
-  const totalMultiplier = isLezi ? LEZI_CAP : rawMultiplier;
+  const isLezi = scoreCap !== 'unlimited' && rawMultiplier >= scoreCap;
+  const totalMultiplier = scoreCap === 'unlimited' ? rawMultiplier : Math.min(scoreCap, rawMultiplier);
 
   return {
     fanItems,
@@ -277,6 +281,7 @@ export function getWaitingTiles(
   hand: readonly Tile[],
   melds: readonly Meld[],
   baida: Tile,
+  scoreCap?: ScoreCap,
 ): WaitingTileInfo[] {
   if (hand.length + melds.length * 3 !== 13) return [];
   const waits: WaitingTileInfo[] = [];
@@ -292,7 +297,7 @@ export function getWaitingTiles(
         isTianHu: false,
         isDiHu: false,
         winningTile: t,
-      });
+      }, scoreCap);
       waits.push({
         tile: t,
         totalMultiplier: evalRes.totalMultiplier,
@@ -311,6 +316,7 @@ export function getDiscardTingMap(
   hand: readonly Tile[],
   melds: readonly Meld[],
   baida: Tile,
+  scoreCap?: ScoreCap,
 ): Map<Tile, WaitingTileInfo[]> {
   const result = new Map<Tile, WaitingTileInfo[]>();
   if (hand.length + melds.length * 3 !== 14) return result;
@@ -323,7 +329,7 @@ export function getDiscardTingMap(
 
     const nextHand = hand.slice();
     nextHand.splice(i, 1);
-    const waits = getWaitingTiles(nextHand, melds, baida);
+    const waits = getWaitingTiles(nextHand, melds, baida, scoreCap);
     if (waits.length > 0) {
       result.set(discard, waits);
     }

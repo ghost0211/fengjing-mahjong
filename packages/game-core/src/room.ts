@@ -1,12 +1,14 @@
 import {
   DEFAULT_ASKING_TIMEOUT_SEC,
   DEFAULT_DISCARD_TIMEOUT_SEC,
+  DEFAULT_SCORE_CAP,
   SEAT_DEFAULT_BOT_NAMES,
   VOICE_IDS,
   generateRandomBotPersonality,
   isValidAskingTimeoutSec,
   isValidDiscardTimeoutSec,
   isValidRoundLimit,
+  isValidScoreCap,
   voiceIdToGender,
   type AskingTimeoutSec,
   type BotArchetype,
@@ -22,6 +24,7 @@ import {
   type RoomSummary,
   type RoundLimit,
   type RoundSettlement,
+  type ScoreCap,
   type Seat,
   type ServerMessage,
   type VoiceId,
@@ -112,6 +115,7 @@ export class MahjongRoom {
   private debugOpenHands = false;
   private roundNumber = 0;
   private roundLimit: RoundLimit;
+  private scoreCap: ScoreCap;
   private nextBanker: Seat = 0;
 
   private readonly seats: [SeatSlot, SeatSlot, SeatSlot, SeatSlot];
@@ -146,6 +150,7 @@ export class MahjongRoom {
       botLevel?: BotLevel;
       debugMode?: boolean;
       roundLimit?: RoundLimit;
+      scoreCap?: ScoreCap;
       historySink?: RoomHistorySink;
       onChanged?: () => void;
     } & RoomTimingOptions = {},
@@ -154,6 +159,7 @@ export class MahjongRoom {
     this.botLevel = options.botLevel ?? 'master';
     this.debugMode = options.debugMode ?? false;
     this.roundLimit = options.roundLimit ?? 'unlimited';
+    this.scoreCap = options.scoreCap ?? DEFAULT_SCORE_CAP;
     this.botDelayMs = options.botDelayMs ?? 750;
     this.botDelayJitterMs =
       options.botDelayJitterMs ?? (this.botDelayMs >= 100 ? 300 : 0);
@@ -617,6 +623,20 @@ export class MahjongRoom {
     this.broadcastRoomState();
   }
 
+  setScoreCap(actorSeat: Seat, scoreCap: ScoreCap): void {
+    if (this.status !== 'WAITING') {
+      throw new RuleError('ROOM_IN_GAME', '对局开始后不可修改番数封顶');
+    }
+    if (actorSeat !== this.hostSeat) {
+      throw new RuleError('HOST_ONLY', '仅房主可调整番数封顶');
+    }
+    if (!isValidScoreCap(scoreCap)) {
+      throw new RuleError('INVALID_SCORE_CAP', '番数封顶仅支持 16 倍、32 倍或不限');
+    }
+    this.scoreCap = scoreCap;
+    this.broadcastRoomState();
+  }
+
   private hasReachedRoundLimit(): boolean {
     return this.status === 'FINISHED' && this.roundLimit !== 'unlimited'
       && this.roundNumber >= this.roundLimit;
@@ -789,6 +809,7 @@ export class MahjongRoom {
     this.engine = createRoundState(seedInfos, {
       banker: this.nextBanker,
       roundNumber: this.roundNumber,
+      scoreCap: this.scoreCap,
       seed,
     });
     const isMulti = this.isMultiplayerHumanRoom();
@@ -1088,6 +1109,7 @@ export class MahjongRoom {
       mySeat: viewerSeat,
       roundNumber: this.roundNumber,
       roundLimit: this.roundLimit,
+      scoreCap: this.scoreCap,
       botLevel: this.botLevel,
       discardTimeoutSec: this.discardTimeoutSec,
       askingTimeoutSec: this.askingTimeoutSec,

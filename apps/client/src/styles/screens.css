@@ -1385,20 +1385,26 @@
 
 /* 四方牌河 */
 .river-zone {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
+  display: grid;
+  min-width: 0;
+  gap: 3px 2px;
   align-content: flex-start;
   padding: 3px;
   border-radius: var(--r-sm);
   background: rgba(0, 0, 0, 0.16);
 }
 
+.river-cell > .mj-size-river {
+  display: flex;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 7;
+}
+
 .river-top,
 .river-bottom {
-  max-width: min(360px, 100%);
+  width: min(100%, calc(var(--tile-river-w) * 6 + 16px));
   min-height: calc(var(--tile-river-h) + 6px);
-  justify-content: center;
 }
 
 .river-left,

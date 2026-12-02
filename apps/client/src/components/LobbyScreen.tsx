@@ -60,7 +60,7 @@ const RULE_BADGES: Array<{ title: string; sub: string }> = [
   { title: '三张百搭', sub: '翻牌即百搭' },
   { title: '无吃不点炮', sub: '自摸 / 抢杠胡' },
   { title: '清一色 · 大吊车', sub: '8 倍起胡' },
-  { title: '勒子十六', sub: '全风向 / 天地胡' },
+  { title: '番数封顶', sub: '16 倍 / 32 倍 / 不限' },
 ];
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({

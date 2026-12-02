@@ -87,6 +87,14 @@ export function isValidRoundLimit(v: unknown): v is RoundLimit {
   return v === 10 || v === 20 || v === 40 || v === 'unlimited';
 }
 
+export const SCORE_CAP_OPTIONS = [16, 32, 'unlimited'] as const;
+export type ScoreCap = (typeof SCORE_CAP_OPTIONS)[number];
+export const DEFAULT_SCORE_CAP: ScoreCap = 16;
+
+export function isValidScoreCap(v: unknown): v is ScoreCap {
+  return v === 16 || v === 32 || v === 'unlimited';
+}
+
 export type BotLevel = 'casual' | 'standard' | 'master';
 
 export type BotArchetype =
@@ -506,6 +514,8 @@ export interface PlayerView {
   recentEvents?: TableEvent[];
   mySeat: Seat;
   botLevel: BotLevel;
+  /** 旧房服未提供时按 16 倍封顶处理 */
+  scoreCap?: ScoreCap;
   seats: [SeatView, SeatView, SeatView, SeatView];
   selfPrompt: SelfActionPrompt | null;
   askingPrompt: AskingActionPrompt | null;
@@ -540,6 +550,8 @@ export interface RoomStateView {
   roundNumber: number;
   /** 旧房服未提供时按无限局处理 */
   roundLimit?: RoundLimit;
+  /** 旧房服未提供时按 16 倍封顶处理 */
+  scoreCap?: ScoreCap;
   botLevel: BotLevel;
   /** 联机出牌限时（秒）：10 / 15 / 20 */
   discardTimeoutSec: DiscardTimeoutSec;
@@ -595,6 +607,7 @@ export type ClientMessage =
       debugMode?: boolean;
       botLevel?: BotLevel;
       roundLimit?: RoundLimit;
+      scoreCap?: ScoreCap;
     }
   | {
       type: 'JOIN_ROOM';
@@ -612,6 +625,7 @@ export type ClientMessage =
   | { type: 'SET_READY'; ready: boolean }
   | { type: 'SET_BOT_LEVEL'; level: BotLevel }
   | { type: 'SET_ROUND_LIMIT'; roundLimit: RoundLimit }
+  | { type: 'SET_SCORE_CAP'; scoreCap: ScoreCap }
   | { type: 'SET_TURN_TIMERS'; discardTimeoutSec?: DiscardTimeoutSec; askingTimeoutSec?: AskingTimeoutSec }
   | { type: 'START_GAME' }
   | { type: 'NEXT_ROUND' }

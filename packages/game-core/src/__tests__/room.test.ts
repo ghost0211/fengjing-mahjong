@@ -129,6 +129,7 @@ describe('LocalHostController & MahjongRoom 全流程测试', () => {
       assert.ok(joined);
       host.handleMessage('p1', { type: 'JOIN_ROOM', roomId: joined.roomId, playerName: '牌友乙' });
       assert.equal(p1.messages.findLast((m) => m.type === 'ROOM_STATE')?.room.roundLimit, 'unlimited');
+      assert.equal(p1.messages.findLast((m) => m.type === 'ROOM_STATE')?.room.scoreCap, 16);
       host.handleMessage('p1', { type: 'SET_ROUND_LIMIT', roundLimit: 40 });
       assert.equal(p1.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'HOST_ONLY');
       host.handleMessage('p0', '{"type":"SET_ROUND_LIMIT","roundLimit":15}');
@@ -141,6 +142,41 @@ describe('LocalHostController & MahjongRoom 全流程测试', () => {
       host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 3, isBot: true });
       host.handleMessage('p0', { type: 'START_GAME' });
       host.handleMessage('p0', { type: 'SET_ROUND_LIMIT', roundLimit: 'unlimited' });
+      assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'ROOM_IN_GAME');
+    } finally {
+      host.dispose();
+    }
+  });
+
+  it('房主设置的番数封顶同步给同桌，开局后锁定', () => {
+    const host = new LocalHostController({ botDelayMs: 0, discardTimeoutMs: 0, askingTimeoutMs: 0 });
+    try {
+      const p0 = createMockSocket();
+      const p1 = createMockSocket();
+      host.connectPeer('p0', p0.socket);
+      host.connectPeer('p1', p1.socket);
+      host.handleMessage('p0', '{"type":"CREATE_ROOM","scoreCap":64}');
+      assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'INVALID_SCORE_CAP');
+      assert.equal(host.listRooms().length, 0);
+
+      host.handleMessage('p0', { type: 'CREATE_ROOM', playerName: '房主甲', scoreCap: 32 });
+      const joined = p0.messages.find((m) => m.type === 'ROOM_JOINED');
+      assert.ok(joined);
+      host.handleMessage('p1', { type: 'JOIN_ROOM', roomId: joined.roomId, playerName: '牌友乙' });
+      assert.equal(p1.messages.findLast((m) => m.type === 'ROOM_STATE')?.room.scoreCap, 32);
+      host.handleMessage('p1', { type: 'SET_SCORE_CAP', scoreCap: 'unlimited' });
+      assert.equal(p1.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'HOST_ONLY');
+      host.handleMessage('p0', '{"type":"SET_SCORE_CAP","scoreCap":"32"}');
+      assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'INVALID_SCORE_CAP');
+      host.handleMessage('p0', { type: 'SET_SCORE_CAP', scoreCap: 'unlimited' });
+      assert.equal(p1.messages.findLast((m) => m.type === 'ROOM_STATE')?.room.scoreCap, 'unlimited');
+
+      host.handleMessage('p1', { type: 'SET_READY', ready: true });
+      host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 2, isBot: true });
+      host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 3, isBot: true });
+      host.handleMessage('p0', { type: 'START_GAME' });
+      assert.equal(p1.messages.findLast((m) => m.type === 'GAME_STATE')?.view.scoreCap, 'unlimited');
+      host.handleMessage('p0', { type: 'SET_SCORE_CAP', scoreCap: 16 });
       assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'ROOM_IN_GAME');
     } finally {
       host.dispose();

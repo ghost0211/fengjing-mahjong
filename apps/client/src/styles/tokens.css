@@ -41,24 +41,14 @@
   --line-2: rgba(216, 181, 108, 0.34);
   --line-3: rgba(245, 221, 160, 0.62);
 
-  /* 麻将玉骨与牌背（默认象牙翠玉） */
-  --tile-face-1: #fffdf7;
-  --tile-face-2: #f1e6ce;
-  --tile-baida-1: #fffdf0;
-  --tile-baida-2: #f9eac0;
-  --tile-border: #cbb994;
-  --tile-depth: #247256;
-  --tile-depth-lo: #164c38;
-  --tile-back-1: #2a7f60;
-  --tile-back-2: #19543e;
-  --tile-back-line: rgba(245, 221, 160, 0.42);
-  --tile-ink: #1b2430;
-  --tile-red: #c52922;
-  --tile-green: #1b7a47;
-  --tile-navy: #1b3f74;
-  --tile-ring-cut: #fff9eb;
-  --tile-bird-belly: #f6e9c8;
-  --tile-white-frame: #224b8f;
+  /* 象牙翠玉随桌布变化的牌面与牌背色。 */
+  --ivory-tile-face-1: #fffdf7;
+  --ivory-tile-face-2: #f1e6ce;
+  --ivory-tile-border: #cbb994;
+  --ivory-tile-depth: #247256;
+  --ivory-tile-depth-lo: #164c38;
+  --ivory-tile-back-1: #2a7f60;
+  --ivory-tile-back-2: #19543e;
 }
 
 [data-table-skin='cinnabar'] {
@@ -74,10 +64,10 @@
   --felt-lo: #260a09;
   --felt-rim: #120404;
 
-  --tile-depth: #882d24;
-  --tile-depth-lo: #561812;
-  --tile-back-1: #963228;
-  --tile-back-2: #5a1a14;
+  --ivory-tile-depth: #882d24;
+  --ivory-tile-depth-lo: #561812;
+  --ivory-tile-back-1: #963228;
+  --ivory-tile-back-2: #5a1a14;
 }
 
 [data-table-skin='night-blue'] {
@@ -99,16 +89,37 @@
   --line: rgba(186, 208, 245, 0.18);
   --line-2: rgba(186, 208, 245, 0.32);
 
-  --tile-face-1: #fcfdff;
-  --tile-face-2: #eaeff8;
-  --tile-border: #b6c2d8;
-  --tile-depth: #2a539c;
-  --tile-depth-lo: #183469;
-  --tile-back-1: #2f5db0;
-  --tile-back-2: #1a3975;
+  --ivory-tile-face-1: #fcfdff;
+  --ivory-tile-face-2: #eaeff8;
+  --ivory-tile-border: #b6c2d8;
+  --ivory-tile-depth: #2a539c;
+  --ivory-tile-depth-lo: #183469;
+  --ivory-tile-back-1: #2f5db0;
+  --ivory-tile-back-2: #1a3975;
 }
 
 /* 独立 3 套麻将牌材质风格（可与 3 套桌布任意混搭） */
+:root,
+[data-tile-style='jade-ivory'] {
+  --tile-face-1: var(--ivory-tile-face-1);
+  --tile-face-2: var(--ivory-tile-face-2);
+  --tile-baida-1: #fffdf0;
+  --tile-baida-2: #f9eac0;
+  --tile-border: var(--ivory-tile-border);
+  --tile-depth: var(--ivory-tile-depth);
+  --tile-depth-lo: var(--ivory-tile-depth-lo);
+  --tile-back-1: var(--ivory-tile-back-1);
+  --tile-back-2: var(--ivory-tile-back-2);
+  --tile-back-line: rgba(245, 221, 160, 0.42);
+  --tile-ink: #1b2430;
+  --tile-red: #c52922;
+  --tile-green: #1b7a47;
+  --tile-navy: #1b3f74;
+  --tile-ring-cut: #fff9eb;
+  --tile-bird-belly: #f6e9c8;
+  --tile-white-frame: #224b8f;
+}
+
 [data-tile-style='obsidian-gold'] {
   --tile-face-1: #272d38;
   --tile-face-2: #12151c;
