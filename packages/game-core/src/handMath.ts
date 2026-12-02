@@ -230,15 +230,25 @@ export function canFormAllPongsHand(hand: readonly Tile[], baida: Tile): boolean
   return false;
 }
 
+const SUIT_COMBINATION_CACHE_LIMIT = 8192;
+const suitCombinationCache = new Map<number, ReadonlyArray<readonly [number, number]>>();
+
 /**
- * 单门数牌（9 槽）提取最优 (m3: 完整面子数, t2: 2张搭子数) 组合，用于精确含百搭向听数计算。
- * 返回一个长度为 25 的表，索引 = m3 * 5 + t2，值为是否存在（1/0）。
+ * 对单门数牌，返回每种可组成的完整面子数及其对应的最大搭子数。
  */
 function analyzeSuitCombinations(
   suitCounts: Int8Array,
   offset: number,
   allowSequences: boolean,
-): Array<[number, number]> {
+): ReadonlyArray<readonly [number, number]> {
+  // 同一门的点数分布可在不同花色、弃牌和进张评估间复用。每个点数最多占四位。
+  let key = Number(allowSequences);
+  for (let rank = 0; rank < 9; rank++) {
+    key = key * 16 + suitCounts[offset + rank];
+  }
+  const cached = suitCombinationCache.get(key);
+  if (cached) return cached;
+
   const bestT2ForM3 = new Int8Array(5).fill(-1);
 
   const dfs = (idx: number, m3: number, t2: number) => {
@@ -305,6 +315,10 @@ function analyzeSuitCombinations(
       pairs.push([m3, bestT2ForM3[m3]]);
     }
   }
+  if (suitCombinationCache.size >= SUIT_COMBINATION_CACHE_LIMIT) {
+    suitCombinationCache.clear();
+  }
+  suitCombinationCache.set(key, pairs);
   return pairs;
 }
 

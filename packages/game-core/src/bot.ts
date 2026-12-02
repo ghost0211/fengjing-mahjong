@@ -1,5 +1,6 @@
 import {
   DEFAULT_BOT_PERSONALITY,
+  DEFAULT_SCORE_CAP,
   TILE_TYPE_COUNT,
   getNumericSuitIndex,
   getTileRank,
@@ -10,6 +11,7 @@ import {
   type GameAction,
   type Meld,
   type PlayerView,
+  type ScoreCap,
   type Seat,
   type SeatView,
   type Tile,
@@ -20,7 +22,7 @@ import {
   computeStandardShanten,
   computeZiYiSeShanten,
 } from './handMath.js';
-import { LEZI_CAP, calculateScore, canWin, countTile, getWaitingTiles } from './judge.js';
+import { ROBBING_KONG_MULTIPLIER, calculateScore, canWin, countTile, getWaitingTiles } from './judge.js';
 
 export interface BotHintResult {
   action: GameAction;
@@ -155,9 +157,10 @@ function computeUkeire(
   shanten: number,
   remaining: Int8Array,
   ambition = 55,
+  scoreCap?: ScoreCap,
 ): { liveDraws: number; weightedValue: number; waitTiles: Tile[]; maxWaitMultiplier: number } {
   if (shanten === 0) {
-    const waits = getWaitingTiles(hand13, melds, baida);
+    const waits = getWaitingTiles(hand13, melds, baida, scoreCap);
     let liveDraws = 0;
     let weightedValue = 0;
     let maxWaitMultiplier = 0;
@@ -170,7 +173,7 @@ function computeUkeire(
       if (rem > 0 && w.totalMultiplier > maxWaitMultiplier) {
         maxWaitMultiplier = w.totalMultiplier;
       }
-      // 兼顾和率（残张数）与番数期望（大牌野心高时更重清一色×8 / 大吊车×8 / 勒子×16）
+      // 兼顾和率（残张数）与当前房间的番数期望。
       const fanWeight = Math.pow(Math.max(1, w.totalMultiplier), fanExp);
       weightedValue += rem * fanWeight;
     }
@@ -359,7 +362,7 @@ function evaluateBestDiscard(
             bigLineNear);
 
     const uke = needFullEval
-      ? computeUkeire(item.nextHand, melds, baida, item.shanten, remaining, stats.ambition)
+      ? computeUkeire(item.nextHand, melds, baida, item.shanten, remaining, stats.ambition, view.scoreCap)
       : { liveDraws: 0, weightedValue: 0, waitTiles: [], maxWaitMultiplier: 0 };
 
     // 1. 向听数主权重（受快攻效率 tempo 与大牌锁定状态动态调节）
@@ -798,7 +801,7 @@ export function estimateRobKongRisk(view: PlayerView, tile: Tile, remaining: Int
 /**
  * 补杠期望值评估：
  * - 收益：听牌时补摸即杠开（倍数 ×2，勒子封顶）的直接胡牌期望；未听牌时为多摸 1 张的提速价值；
- * - 代价：被抢杠概率 × 48 分（勒子独付）+ 本局自身和牌机会损失；
+ * - 代价：被抢杠的包三家分数及自身和牌机会损失。
  * - 性格：碰杠激进 / 大牌野心放大收益，沉稳防守放大风险。
  */
 function evaluateBuKong(
@@ -811,6 +814,7 @@ function evaluateBuKong(
   stats: BotPersonalityProfile['stats'],
 ): { benefit: number; cost: number; greed: number; fear: number; robRisk: number } {
   const remaining = computeRemainingCounts(view);
+  const scoreCap = view.scoreCap ?? DEFAULT_SCORE_CAP;
   let unseenTotal = 0;
   for (let t = 0; t < TILE_TYPE_COUNT; t++) unseenTotal += remaining[t];
   unseenTotal = Math.max(1, unseenTotal);
@@ -818,8 +822,10 @@ function evaluateBuKong(
   let benefit: number;
   if (shantenAfter === 0) {
     let bloomEv = 0;
-    for (const w of getWaitingTiles(handAfter, meldsAfter, baida)) {
-      bloomEv += (remaining[w.tile] / unseenTotal) * Math.min(LEZI_CAP, w.totalMultiplier * 2) * 3;
+    for (const w of getWaitingTiles(handAfter, meldsAfter, baida, scoreCap)) {
+      const bloomMultiplier = w.totalMultiplier * 2;
+      const unit = scoreCap === 'unlimited' ? bloomMultiplier : Math.min(scoreCap, bloomMultiplier);
+      bloomEv += (remaining[w.tile] / unseenTotal) * unit * 3;
     }
     benefit = bloomEv;
   } else {
@@ -828,7 +834,9 @@ function evaluateBuKong(
   }
 
   const robRisk = estimateRobKongRisk(view, tile, remaining);
-  const cost = robRisk * (LEZI_CAP * 3 + 2);
+  // 不限档的对手番型不可见，以抢杠基础倍率估算风险。
+  const robMultiplier = scoreCap === 'unlimited' ? ROBBING_KONG_MULTIPLIER : scoreCap;
+  const cost = robRisk * (robMultiplier * 3 + 2);
   const greed = 0.75 + (stats.aggression / 100) * 0.6 + (stats.ambition / 100) * 0.2;
   const fear = 0.7 + (stats.caution / 100) * 0.8;
   return { benefit, cost, greed, fear, robRisk };
@@ -870,7 +878,7 @@ function pickSelfKong(
         return opt;
       }
     } else {
-      // 补杠：收益（补摸 1 张 / 杠开 ×2）与抢杠风险（勒子 ×16，本家独付 48 分）做期望值比较
+      // 对比补摸和杠开的收益，以及抢杠包三家的风险。
       const nextHand = hand.slice();
       const idx = nextHand.indexOf(opt.tile);
       if (idx === -1) continue;
@@ -907,11 +915,11 @@ export function decideBotActionWithReason(
   if (view.phase === 'ASKING' && view.askingPrompt) {
     const prompt = view.askingPrompt;
 
-    // 抢杠胡（勒子 ×16 包三家）：任何性格必胡！
+    // 抢杠胡包三家，各种性格都直接胡牌。
     if (prompt.actions.includes('win')) {
       return {
         action: { type: 'WIN' },
-        reason: `抢杠胡${tileToZhName(prompt.tile)}（勒子 ×16，包三家）！`,
+        reason: `抢杠胡${tileToZhName(prompt.tile)}（包三家）！`,
       };
     }
 
@@ -963,7 +971,7 @@ export function decideBotActionWithReason(
         isTianHu: false,
         isDiHu: false,
         winningTile: winTile,
-      });
+      }, view.scoreCap);
 
       // 高野心冒险型（如狂赌大牌 / 暴躁碰杠）：早中盘若是纯 1 分小屁胡且手牌已临近大牌，敢于放弃小胡直冲 4~16 倍大番！
       if (

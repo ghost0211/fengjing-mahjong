@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SCORE_CAP,
   TILE_NONE,
   TILE_TYPE_COUNT,
   computeOpeningDiceInfo,
@@ -16,6 +17,7 @@ import {
   type PauseInfo,
   type PlayerView,
   type RoundSettlement,
+  type ScoreCap,
   type Seat,
   type SeatView,
   type SelfActionPrompt,
@@ -75,6 +77,7 @@ export interface EngineState {
   roundNumber: number;
   banker: Seat;
   turn: Seat;
+  scoreCap: ScoreCap;
   wall: Tile[];
   wallIndex: number;
   baida: Tile;
@@ -147,6 +150,7 @@ export function createRoundState(
     roundNumber?: number;
     seed?: number;
     customWall?: Tile[];
+    scoreCap?: ScoreCap;
   } = {},
 ): EngineState {
   const banker: Seat = options.banker ?? 0;
@@ -204,6 +208,7 @@ export function createRoundState(
     roundNumber,
     banker,
     turn: banker,
+    scoreCap: options.scoreCap ?? DEFAULT_SCORE_CAP,
     wall,
     wallIndex,
     baida,
@@ -385,7 +390,7 @@ function finishAsWin(
     isTianHu,
     isDiHu,
     winningTile: opts.winningTile,
-  });
+  }, state.scoreCap);
 
   const deltas: [number, number, number, number] = [0, 0, 0, 0];
   const unit = scoreEval.totalMultiplier;
@@ -903,6 +908,7 @@ export function getPlayerView(
     recentEvents: state.recentEvents.map(sanitizeEvent),
     mySeat: viewerSeat,
     botLevel: meta.botLevel,
+    scoreCap: state.scoreCap,
     seats,
     selfPrompt,
     askingPrompt,

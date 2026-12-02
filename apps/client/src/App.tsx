@@ -166,7 +166,12 @@ export const App: React.FC = () => {
         />
       )}
 
-      {rulesOpen && <RulesModal onClose={() => setRulesOpen(false)} />}
+      {rulesOpen && (
+        <RulesModal
+          scoreCap={client.gameView?.scoreCap ?? client.roomState?.scoreCap}
+          onClose={() => setRulesOpen(false)}
+        />
+      )}
       {recordsOpen && (
         <RecordsModal
           records={client.records}

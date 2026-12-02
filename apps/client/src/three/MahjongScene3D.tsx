@@ -10,6 +10,7 @@ import {
   type Tile,
 } from '@fengjing/protocol';
 import { getMeldTilePlacements, MELD_COLUMNS } from '../utils/meldLayout.js';
+import { getRiverCell, getRiverColumns, RIVER_BASE_COLUMNS } from '../utils/riverLayout.js';
 import type { TableSkin, TileStyle } from '../utils/storage.js';
 import {
   TILE_D,
@@ -1226,11 +1227,13 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       eng.dealFlyAnim = null;
     }
 
-    // --- C. 四方牌河（每行 6 张，四角严格留白绝不重叠；最新牌带悬浮金红箭头 + 抛牌弧线动效） ---
-    const riverScale = isPhoneLandscape ? 0.89 : 0.78;
+    // --- C. 四方牌河（三行，超出时向行尾加列） ---
+    const baseRiverScale = isPhoneLandscape ? 0.89 : 0.78;
     const riverStartZ = isPhoneLandscape ? 2.56 : 2.4;
-    const stepCol = TILE_W * riverScale + (isPhoneLandscape ? 0.034 : 0.036);
-    const stepRow = TILE_H * riverScale + (isPhoneLandscape ? 0.042 : 0.044);
+    const columnGap = isPhoneLandscape ? 0.034 : 0.036;
+    const baseStepCol = TILE_W * baseRiverScale + columnGap;
+    const baseStepRow = TILE_H * baseRiverScale + (isPhoneLandscape ? 0.042 : 0.044);
+    const riverWidth = RIVER_BASE_COLUMNS * baseStepCol - columnGap;
     if (roundKey !== eng.lastAnimatedRoundKey) {
       eng.lastAnimatedRoundKey = roundKey;
       eng.lastAnimatedSeq = 0;
@@ -1252,22 +1255,24 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
       const rel = relSeat(seat);
       const discards = view.seats[seat].discards;
       const isLastSeat = view.lastDiscard?.seat === seat;
+      const columns = getRiverColumns(discards.length);
+      // 加列时保持整块牌河的宽度，让相邻座位的牌河在转角处仍有间隔。
+      const fit = riverWidth / (columns * baseStepCol - columnGap);
 
       discards.forEach((tile, idx) => {
-        const row = Math.floor(idx / 6);
-        const col = idx % 6;
+        const { row, column } = getRiverCell(idx);
         const isLast = isLastSeat && idx === discards.length - 1;
         const isMatch = selectedTile !== null && tile === selectedTile;
 
         const tg = createTileMeshGroup(tile, {
           isBaida: tile === view.baida,
           rimType: isMatch ? 'cyan' : 'none',
-          scale: riverScale,
+          scale: baseRiverScale * fit,
         });
 
-        // 本地相对坐标（col 向右，row 向外延伸；保证内缘严格大于半宽，四角零重叠）
-        const localX = (col - 2.5) * stepCol;
-        const localZ = riverStartZ + row * stepRow;
+        // 列向该座位自己的右侧延伸，行从桌心向外展开。
+        const localX = (column - (columns - 1) / 2) * baseStepCol * fit;
+        const localZ = riverStartZ + row * baseStepRow * fit;
 
         let wx = 0;
         let wz = 0;

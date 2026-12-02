@@ -2,6 +2,7 @@ import {
   isValidAskingTimeoutSec,
   isValidDiscardTimeoutSec,
   isValidRoundLimit,
+  isValidScoreCap,
   isVoiceId,
   type BotLevel,
   type ClientMessage,
@@ -229,7 +230,15 @@ export class LocalHostController {
           if (msg.roundLimit !== undefined && !isValidRoundLimit(msg.roundLimit)) {
             throw new HostMessageError('INVALID_ROUND_LIMIT', '局数仅支持 10 局、20 局、40 局或无限');
           }
-          const room = this.roomManager.createRoom({ botLevel, debugMode, roundLimit: msg.roundLimit });
+          if (msg.scoreCap !== undefined && !isValidScoreCap(msg.scoreCap)) {
+            throw new HostMessageError('INVALID_SCORE_CAP', '番数封顶仅支持 16 倍、32 倍或不限');
+          }
+          const room = this.roomManager.createRoom({
+            botLevel,
+            debugMode,
+            roundLimit: msg.roundLimit,
+            scoreCap: msg.scoreCap,
+          });
           const joined = room.addHuman(name, gender, ctx.socket, 0, voiceId);
           if (fillBots) {
             room.fillEmptySeatsWithBots();
@@ -309,6 +318,9 @@ export class LocalHostController {
           break;
         case 'SET_ROUND_LIMIT':
           prevRoom.setRoundLimit(curSeat, msg.roundLimit);
+          break;
+        case 'SET_SCORE_CAP':
+          prevRoom.setScoreCap(curSeat, msg.scoreCap);
           break;
         case 'START_GAME':
           prevRoom.startGame(curSeat);

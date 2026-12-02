@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  DEFAULT_SCORE_CAP,
   TileId,
   VOICE_PACK_META,
   WIND_LABELS,
@@ -8,6 +9,7 @@ import {
   type BotLevel,
   type LocalRecordEntry,
   type PlayerView,
+  type ScoreCap,
   type Seat,
 } from '@fengjing/protocol';
 import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
@@ -166,7 +168,10 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
 
 /* ===================== 2. 枫泾麻将规则弹窗 ===================== */
 
-export const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+export const RulesModal: React.FC<{ scoreCap?: ScoreCap; onClose: () => void }> = ({
+  scoreCap = DEFAULT_SCORE_CAP,
+  onClose,
+}) => (
   <div className="modal-backdrop" onClick={onClose}>
     <div className="modal-card modal-md" onClick={(e) => e.stopPropagation()}>
       <div className="modal-head">
@@ -192,10 +197,11 @@ export const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
           </ul>
         </section>
         <section>
-          <h4>三、番型倍率（连乘 · 勒子 16 封顶）</h4>
+          <h4>三、番型倍率（连乘 · {scoreCap === 'unlimited' ? '不限' : `${scoreCap} 倍封顶`}）</h4>
           <div className="fan-table">
-            <div><span>全风向 / 字一色（全字牌或百搭，不限结构）</span><strong>×16（勒子）</strong></div>
-            <div><span>天胡 / 地胡 / 抢杠胡</span><strong>×16（勒子）</strong></div>
+            <div><span>全风向 / 字一色（全字牌或百搭，可叠加其他番型）</span><strong>×16</strong></div>
+            <div><span>天胡 / 地胡</span><strong>×64</strong></div>
+            <div><span>抢杠胡</span><strong>×16</strong></div>
             <div><span>清一色（单门数牌 + 可含百搭）</span><strong>×8</strong></div>
             <div><span>三百搭（手牌集齐 3 张百搭）</span><strong>×8</strong></div>
             <div><span>碰碰胡（全刻子 / 杠 + 将）</span><strong>×4</strong></div>
@@ -271,7 +277,7 @@ export const RecordsModal: React.FC<RecordsModalProps> = ({ records, onClear, on
                     <strong>
                       {r.isDraw
                         ? '流局'
-                        : `${r.winnerName} 胡（${r.isLezi ? '勒子16' : `${r.totalMultiplier}倍`}）`}
+                        : `${r.winnerName} 胡（${r.totalMultiplier}倍${r.isLezi ? '封顶' : ''}）`}
                     </strong>
                     <span className={r.myDelta > 0 ? 'pos' : r.myDelta < 0 ? 'neg' : ''}>
                       我方 {r.myDelta > 0 ? `+${r.myDelta}` : r.myDelta}
