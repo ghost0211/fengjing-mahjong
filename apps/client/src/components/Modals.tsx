@@ -14,36 +14,56 @@ import type { AppUpdaterState } from '../hooks/useAppUpdater.js';
 import { formatBytes, pickPlatformDownloadUrl } from '../net/updater.js';
 import { is3DOnlyClient, type TableSkin, type TileStyle, type UserSettings } from '../utils/storage.js';
 import { audioEngine } from '../utils/audio.js';
+import { shareSettlement } from '../utils/settlementShare.js';
 import { MahjongTile } from './MahjongTile.js';
 
 /* ===================== 1. 本局结算弹窗 ===================== */
 
 interface SettlementModalProps {
   view: PlayerView;
+  roundLimit?: number;
   onNextRound: () => void;
   onLeave: () => void;
+  onToast: (text: string) => void;
 }
 
 export const SettlementModal: React.FC<SettlementModalProps> = ({
   view,
+  roundLimit,
   onNextRound,
   onLeave,
+  onToast,
 }) => {
+  const [sharing, setSharing] = React.useState(false);
   const s = view.settlement;
   if (!s) return null;
 
+  const matchFinished = roundLimit !== undefined && s.roundNumber >= roundLimit;
   const myReady = view.seats[view.mySeat].isReady;
   const winner = s.winnerSeat !== null ? view.seats[s.winnerSeat] : null;
   const loser = s.loserSeat !== null ? view.seats[s.loserSeat] : null;
+  const handleShare = async () => {
+    setSharing(true);
+    try {
+      const result = await shareSettlement(view, s, roundLimit);
+      if (result === 'downloaded') onToast('可在微信中发送导出的结算图');
+    } catch {
+      onToast('结算图分享失败，请重试');
+    } finally {
+      setSharing(false);
+    }
+  };
 
   return (
     <div className="modal-backdrop settlement-backdrop">
       <div className="modal-card modal-lg settlement-card">
         <div className="settlement-hero">
-          <div className="settlement-badge">第 {s.roundNumber} 局结算</div>
+          <div className="settlement-badge">
+            {matchFinished ? `${s.roundNumber} 局打完 · 本场结束` : `第 ${s.roundNumber} 局结算`}
+          </div>
           <h2 className="serif">
             {s.isDraw ? (
-              '本局流局 · 庄家连庄'
+              matchFinished ? '本局流局' : '本局流局 · 庄家连庄'
             ) : s.isRobbingKong ? (
               <>⚡ <span className="settlement-result-name" title={winner?.name}>{winner?.name}</span> 抢杠胡！
                 （<span className="settlement-result-name" title={loser?.name}>{loser?.name}</span> 包三家）</>
@@ -67,10 +87,12 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
 
           <div className="settlement-sub-meta">
             <span>本局百搭：{tileToZhName(s.baida)}</span>
-            <span>
-              下局庄家：{view.seats[s.nextBankerSeat].name}（
-              {s.nextBankerSeat === s.bankerSeat ? '连庄' : '换庄'}）
-            </span>
+            {!matchFinished && (
+              <span>
+                下局庄家：{view.seats[s.nextBankerSeat].name}（
+                {s.nextBankerSeat === s.bankerSeat ? '连庄' : '换庄'}）
+              </span>
+            )}
           </div>
         </div>
 
@@ -124,13 +146,18 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           <button className="btn btn-ghost" onClick={onLeave}>
             返回大厅
           </button>
-          <button
-            className="btn btn-gold btn-lg"
-            disabled={myReady}
-            onClick={onNextRound}
-          >
-            {myReady ? '已准备，等待其他牌友…' : '🀄 继续下一局'}
+          <button className="btn btn-outline" disabled={sharing} onClick={handleShare}>
+            分享结算
           </button>
+          {!matchFinished && (
+            <button
+              className="btn btn-gold btn-lg"
+              disabled={myReady}
+              onClick={onNextRound}
+            >
+              {myReady ? '已准备，等待其他牌友…' : '🀄 继续下一局'}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -327,7 +354,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="field-label">
           <div className="field-label-row">
-            <span>我的报牌语音（7 套声线含地道沪语 · 点击即试听，同桌自动随机分配不同语音）</span>
+            <span>我的报牌语音（{VOICE_PACK_META.length} 套声线 · 点击即试听，同桌自动随机分配不同语音）</span>
             <button
               type="button"
               className="btn btn-xs btn-ghost"

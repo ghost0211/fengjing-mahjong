@@ -1,6 +1,7 @@
 import {
   isValidAskingTimeoutSec,
   isValidDiscardTimeoutSec,
+  isValidRoundLimit,
   isVoiceId,
   type BotLevel,
   type ClientMessage,
@@ -225,7 +226,10 @@ export class LocalHostController {
           const fillBots = Boolean(msg.fillBots);
           const autoStart = Boolean(msg.autoStart);
 
-          const room = this.roomManager.createRoom({ botLevel, debugMode });
+          if (msg.roundLimit !== undefined && !isValidRoundLimit(msg.roundLimit)) {
+            throw new HostMessageError('INVALID_ROUND_LIMIT', '局数仅支持 10 局、20 局、40 局或无限');
+          }
+          const room = this.roomManager.createRoom({ botLevel, debugMode, roundLimit: msg.roundLimit });
           const joined = room.addHuman(name, gender, ctx.socket, 0, voiceId);
           if (fillBots) {
             room.fillEmptySeatsWithBots();
@@ -302,6 +306,9 @@ export class LocalHostController {
               ? msg.askingTimeoutSec
               : undefined,
           });
+          break;
+        case 'SET_ROUND_LIMIT':
+          prevRoom.setRoundLimit(curSeat, msg.roundLimit);
           break;
         case 'START_GAME':
           prevRoom.startGame(curSeat);

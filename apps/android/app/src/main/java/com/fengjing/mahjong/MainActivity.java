@@ -16,6 +16,7 @@ import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.util.Base64;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.WindowInsets;
@@ -490,6 +491,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean copyToClipboard(String text) {
             return activity.copyTextToClipboard(text);
+        }
+
+        @JavascriptInterface
+        public boolean shareSettlementImage(String base64) {
+            if (base64 == null || base64.length() > 1_000_000) return false;
+            try {
+                byte[] png = Base64.decode(base64, Base64.NO_WRAP);
+                if (png.length == 0) return false;
+                Uri image = SettlementShareProvider.save(activity, png);
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("image/png");
+                send.putExtra(Intent.EXTRA_STREAM, image);
+                send.setClipData(ClipData.newUri(activity.getContentResolver(), "枫泾麻将结算", image));
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                activity.runOnUiThread(() -> activity.startActivity(Intent.createChooser(send, "分享结算")));
+                return true;
+            } catch (IOException | IllegalArgumentException ignored) {
+                return false;
+            }
         }
 
         @JavascriptInterface

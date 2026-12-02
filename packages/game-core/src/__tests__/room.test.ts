@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ServerMessage } from '@fengjing/protocol';
+import { ROUND_LIMIT_OPTIONS, type ServerMessage } from '@fengjing/protocol';
 import { LocalHostController, type PeerSocketLike } from '../index.js';
 
 function createMockSocket() {
@@ -112,6 +112,90 @@ describe('LocalHostController & MahjongRoom 全流程测试', () => {
 
     host.dispose();
   });
+
+  it('只有房主可在开局前调整局数，选项同步给同桌', () => {
+    const host = new LocalHostController({ botDelayMs: 0, discardTimeoutMs: 0, askingTimeoutMs: 0 });
+    try {
+      const p0 = createMockSocket();
+      const p1 = createMockSocket();
+      host.connectPeer('p0', p0.socket);
+      host.connectPeer('p1', p1.socket);
+      host.handleMessage('p0', '{"type":"CREATE_ROOM","roundLimit":15}');
+      assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'INVALID_ROUND_LIMIT');
+      assert.equal(host.listRooms().length, 0);
+
+      host.handleMessage('p0', { type: 'CREATE_ROOM', playerName: '房主甲' });
+      const joined = p0.messages.find((m) => m.type === 'ROOM_JOINED');
+      assert.ok(joined);
+      host.handleMessage('p1', { type: 'JOIN_ROOM', roomId: joined.roomId, playerName: '牌友乙' });
+      assert.equal(p1.messages.findLast((m) => m.type === 'ROOM_STATE')?.room.roundLimit, 'unlimited');
+      host.handleMessage('p1', { type: 'SET_ROUND_LIMIT', roundLimit: 40 });
+      assert.equal(p1.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'HOST_ONLY');
+      host.handleMessage('p0', '{"type":"SET_ROUND_LIMIT","roundLimit":15}');
+      assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'INVALID_ROUND_LIMIT');
+      host.handleMessage('p0', { type: 'SET_ROUND_LIMIT', roundLimit: 20 });
+      assert.equal(p1.messages.findLast((m) => m.type === 'ROOM_STATE')?.room.roundLimit, 20);
+
+      host.handleMessage('p1', { type: 'SET_READY', ready: true });
+      host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 2, isBot: true });
+      host.handleMessage('p0', { type: 'SET_SEAT_BOT', seat: 3, isBot: true });
+      host.handleMessage('p0', { type: 'START_GAME' });
+      host.handleMessage('p0', { type: 'SET_ROUND_LIMIT', roundLimit: 'unlimited' });
+      assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'ROOM_IN_GAME');
+    } finally {
+      host.dispose();
+    }
+  });
+
+  for (const limit of ROUND_LIMIT_OPTIONS) {
+    it(`局数设为 ${limit} 时正确结算、续局和重新连接`, () => {
+      const recordedRounds: number[] = [];
+      const host = new LocalHostController({
+        botDelayMs: 0,
+        discardTimeoutMs: 0,
+        askingTimeoutMs: 0,
+        onRoundRecorded: ({ settlement }) => recordedRounds.push(settlement.roundNumber),
+      });
+      try {
+        const p0 = createMockSocket();
+        host.connectPeer('p0', p0.socket);
+        host.handleMessage('p0', {
+          type: 'CREATE_ROOM', playerName: '房主甲', roundLimit: limit, fillBots: true, autoStart: true,
+        });
+        const joined = p0.messages.find((m) => m.type === 'ROOM_JOINED');
+        assert.ok(joined);
+        host.handleMessage('p0', { type: 'SET_AUTO_BOT', enabled: true });
+        const rounds = limit === 'unlimited' ? 41 : limit;
+        for (let round = 1; round <= rounds; round++) {
+          if (round > 1) host.handleMessage('p0', { type: 'NEXT_ROUND' });
+          const view = p0.messages.findLast((m) => m.type === 'GAME_STATE')?.view;
+          assert.equal(view?.settlement?.roundNumber, round);
+          p0.messages.length = 0;
+        }
+        assert.deepEqual(recordedRounds, Array.from({ length: rounds }, (_, index) => index + 1));
+
+        if (limit !== 'unlimited') {
+          host.handleMessage('p0', { type: 'NEXT_ROUND' });
+          assert.equal(p0.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'ROUND_LIMIT_REACHED');
+          assert.equal(recordedRounds.length, limit);
+          assert.equal(host.listRooms()[0]?.status, 'FINISHED');
+
+          host.disconnectPeer('p0');
+          const reconnect = createMockSocket();
+          host.connectPeer('reconnect', reconnect.socket);
+          host.handleMessage('reconnect', { type: 'RECONNECT', roomId: joined.roomId, playerId: joined.playerId });
+          assert.equal(reconnect.messages.findLast((m) => m.type === 'ROOM_STATE')?.room.roundLimit, limit);
+          assert.equal(reconnect.messages.findLast((m) => m.type === 'GAME_STATE')?.view.settlement?.roundNumber, limit);
+          host.handleMessage('reconnect', { type: 'NEXT_ROUND' });
+          assert.equal(reconnect.messages.findLast((m) => m.type === 'ACTION_ERROR')?.code, 'ROUND_LIMIT_REACHED');
+          host.handleMessage('reconnect', { type: 'LEAVE_ROOM' });
+          assert.equal(host.listRooms().length, 0);
+        }
+      } finally {
+        host.dispose();
+      }
+    });
+  }
 
   it('人类坐庄开局打出首张牌后，下家机器人正常节奏接续，不会误触发 4.85s 开局缓冲卡顿', async () => {
     const host = new LocalHostController({

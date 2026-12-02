@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
 枫泾麻将 · 原创配音与全套麻将拟真音效生成脚本
-1. 使用 Microsoft Neural TTS (edge-tts) 生成全新原创男女声全套 44 句麻将语音（替换原第三方素材）
+1. 使用 Microsoft Neural TTS (edge-tts) 和沪语模型生成 65 句麻将语音，可用 CosyVoice3 转换沪语男声
 2. 使用物理建模 PCM DSP + ffmpeg 合成 15 种逼真麻将桌面音效（洗牌/翻百搭/摸牌/理牌/多变拍牌/碰/杠/听牌/倒计时/抢杠/胡牌/勒子/流局）
-输出统一为 48kbps/64kbps 轻量 MP3，100% 兼容 Android APK、Windows 浏览器及 iOS Safari。
+输出轻量 MP3（语音 36kbps，音效 64kbps），用于 Android、Windows 和 iOS 客户端。
 """
 
+import argparse
 import asyncio
 import json
 import math
-import os
 import random
 import shutil
 import struct
@@ -25,7 +25,7 @@ import edge_tts
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOUND_ROOT = REPO_ROOT / "apps" / "client" / "public" / "sound"
 
-# 全套 44 句麻将语音（34 张牌 + 10 种局内动作/番型播报）
+# 麻将语音（34 张牌和局内动作、番型播报）
 VOICE_LINES: dict[str, str] = {
     "1wan": "一万", "2wan": "二万", "3wan": "三万", "4wan": "四万", "5wan": "五万",
     "6wan": "六万", "7wan": "七万", "8wan": "八万", "9wan": "九万",
@@ -145,6 +145,38 @@ def ffmpeg_trim_to_mp3(src: Path, dst: Path, bitrate: str = "48k", trim_silence:
         ],
         check=True,
     )
+
+
+def generate_shanghai_male_voice(tmp_dir: Path, model_path: str, skip_existing: bool) -> None:
+    import mlx.core as mx
+    import numpy as np
+    import soundfile as sf
+    from mlx_audio.tts.utils import load_model
+
+    # 以游戏已有的合成男声为音色参考，沿用沪语语音包的台词和发音。
+    reference_keys = ("qingyise_dadiaoche_gangkai", "wubaida_pengpenghu", "quanfengxiang_gangkai")
+    reference_clips = [
+        sf.read(SOUND_ROOT / "male" / f"{key}.mp3", dtype="float32")[0] for key in reference_keys
+    ]
+    pause = np.zeros(round(24000 * 0.18), dtype=np.float32)
+    reference_audio = mx.array(np.concatenate(
+        (reference_clips[0], pause, reference_clips[1], pause, reference_clips[2]),
+    ))
+    model = load_model(model_path)
+
+    for key, line in VOICE_LINES.items():
+        out_mp3 = SOUND_ROOT / "shanghai-male" / f"{key}.mp3"
+        if skip_existing and out_mp3.exists() and out_mp3.stat().st_size > 400:
+            continue
+        source_audio, _ = sf.read(SOUND_ROOT / "shanghai" / f"{key}.mp3", dtype="float32")
+        mx.random.seed(42)
+        (result,) = model.generate(
+            line, ref_audio=reference_audio, source_audio=mx.array(source_audio), stt_model=None,
+        )
+        wav_path = tmp_dir / f"shanghai-male_{key}.wav"
+        sf.write(wav_path, np.array(result.audio), result.sample_rate)
+        ffmpeg_trim_to_mp3(wav_path, out_mp3, bitrate="36k")
+        print(f"[Voice-SH] 男声 {key}", flush=True)
 
 
 async def synth_one_voice(
@@ -621,8 +653,19 @@ def generate_all_sfx(tmp_dir: Path) -> None:
 
 
 async def main() -> None:
-    force = "--force" in os.sys.argv
-    shanghai_only = "--shanghai-only" in os.sys.argv
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--force", action="store_true", help="重新生成已有音频")
+    packs = parser.add_mutually_exclusive_group()
+    packs.add_argument("--shanghai-only", action="store_true", help="仅生成沪语女声")
+    packs.add_argument("--shanghai-male-model", metavar="MODEL", help="用 MLX CosyVoice3 模型生成沪语男声")
+    args = parser.parse_args()
+    if args.shanghai_male_model:
+        with tempfile.TemporaryDirectory(prefix="fengjing_audio_") as td:
+            generate_shanghai_male_voice(Path(td), args.shanghai_male_model, skip_existing=not args.force)
+        return
+
+    force = args.force
+    shanghai_only = args.shanghai_only
     for sub in (*VOICES.keys(), "shanghai", "sfx"):
         target = SOUND_ROOT / sub
         if force and (not shanghai_only or sub == "shanghai") and target.exists():

@@ -1,4 +1,4 @@
-import type { BotLevel, RoomSummary } from '@fengjing/protocol';
+import type { BotLevel, RoomSummary, RoundLimit } from '@fengjing/protocol';
 import {
   MahjongRoom,
   type RoomHistorySink,
@@ -26,11 +26,12 @@ export class RoomManager {
     return String(Date.now()).slice(-6);
   }
 
-  createRoom(opts: { botLevel?: BotLevel; debugMode?: boolean } = {}): MahjongRoom {
+  createRoom(opts: { botLevel?: BotLevel; debugMode?: boolean; roundLimit?: RoundLimit } = {}): MahjongRoom {
     const id = this.generateRoomId();
     const room = new MahjongRoom(id, {
       botLevel: opts.botLevel,
       debugMode: opts.debugMode,
+      roundLimit: opts.roundLimit,
       botDelayMs: this.options.botDelayMs,
       botDelayJitterMs: this.options.botDelayJitterMs,
       discardTimeoutMs: this.options.discardTimeoutMs,

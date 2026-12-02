@@ -25,6 +25,9 @@ export const App: React.FC = () => {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const roundLimit = typeof client.roomState?.roundLimit === 'number'
+    ? client.roomState.roundLimit
+    : undefined;
 
   const handleCopy = (text: string) => {
     // 1. 安卓 APK 优先走原生 ClipboardManager（无视异步手势过期与非 HTTPS 限制，100% 写入系统剪贴板）
@@ -104,6 +107,7 @@ export const App: React.FC = () => {
         <>
           <GameTable
             view={client.gameView}
+            roundLimit={roundLimit}
             settings={client.settings}
             voiceChat={client.voiceChat}
             onUpdateSettings={client.updateSettings}
@@ -116,8 +120,10 @@ export const App: React.FC = () => {
           {client.gameView.phase === 'FINISHED' && client.gameView.settlement && (
             <SettlementModal
               view={client.gameView}
+              roundLimit={roundLimit}
               onNextRound={() => client.sendMessage({ type: 'NEXT_ROUND' })}
               onLeave={client.leaveRoomAndReset}
+              onToast={client.showToast}
             />
           )}
         </>

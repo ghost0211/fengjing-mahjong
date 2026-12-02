@@ -16,6 +16,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         configuration.userContentController.addScriptMessageHandler(
             ClipboardHandler(), contentWorld: .page, name: "fengjingCopy"
         )
+        configuration.userContentController.addScriptMessageHandler(
+            SettlementShareHandler(presenter: self), contentWorld: .page, name: "fengjingShareSettlement"
+        )
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
@@ -91,5 +94,36 @@ private final class ClipboardHandler: NSObject, WKScriptMessageHandlerWithReply 
 
         UIPasteboard.general.string = text
         replyHandler(true, nil)
+    }
+}
+
+private final class SettlementShareHandler: NSObject, WKScriptMessageHandlerWithReply {
+    private weak var presenter: UIViewController?
+
+    init(presenter: UIViewController) {
+        self.presenter = presenter
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame,
+              let url = message.frameInfo.request.url, GameAssets.contains(url),
+              let base64 = message.body as? String, base64.utf8.count <= 1_000_000,
+              let data = Data(base64Encoded: base64), let image = UIImage(data: data),
+              let presenter, presenter.presentedViewController == nil, presenter.view.window != nil else {
+            replyHandler(false, nil)
+            return
+        }
+
+        let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = presenter.view
+            let bounds = presenter.view.bounds
+            popover.sourceRect = CGRect(x: bounds.midX, y: bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        presenter.present(sheet, animated: true) {
+            replyHandler(true, nil)
+        }
     }
 }

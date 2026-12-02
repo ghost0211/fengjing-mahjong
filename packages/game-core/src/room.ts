@@ -6,6 +6,7 @@ import {
   generateRandomBotPersonality,
   isValidAskingTimeoutSec,
   isValidDiscardTimeoutSec,
+  isValidRoundLimit,
   voiceIdToGender,
   type AskingTimeoutSec,
   type BotArchetype,
@@ -19,6 +20,7 @@ import {
   type RoomSeatInfo,
   type RoomStateView,
   type RoomSummary,
+  type RoundLimit,
   type RoundSettlement,
   type Seat,
   type ServerMessage,
@@ -109,6 +111,7 @@ export class MahjongRoom {
   private debugMode: boolean;
   private debugOpenHands = false;
   private roundNumber = 0;
+  private roundLimit: RoundLimit;
   private nextBanker: Seat = 0;
 
   private readonly seats: [SeatSlot, SeatSlot, SeatSlot, SeatSlot];
@@ -142,6 +145,7 @@ export class MahjongRoom {
     options: {
       botLevel?: BotLevel;
       debugMode?: boolean;
+      roundLimit?: RoundLimit;
       historySink?: RoomHistorySink;
       onChanged?: () => void;
     } & RoomTimingOptions = {},
@@ -149,6 +153,7 @@ export class MahjongRoom {
     this.roomId = roomId;
     this.botLevel = options.botLevel ?? 'master';
     this.debugMode = options.debugMode ?? false;
+    this.roundLimit = options.roundLimit ?? 'unlimited';
     this.botDelayMs = options.botDelayMs ?? 750;
     this.botDelayJitterMs =
       options.botDelayJitterMs ?? (this.botDelayMs >= 100 ? 300 : 0);
@@ -356,7 +361,7 @@ export class MahjongRoom {
         if (this.disposed || slot.isOnline) return;
         if (this.status === 'WAITING') {
           this.removeHumanFromWaiting(slot);
-        } else if (this.engine && !this.isMultiplayerHumanRoom()) {
+        } else if (this.engine && !this.hasReachedRoundLimit() && !this.isMultiplayerHumanRoom()) {
           // 仅单人离线局掉线可切换托管；多人真人局绝不开启 AI 托管（避免不公平优势），改由倒计时超时随机出牌兜底
           slot.autoBot = true;
           this.engine.players[slot.seat].autoBot = true;
@@ -381,7 +386,9 @@ export class MahjongRoom {
     // 对局中主动离开：若无人在线，直接结束清理；多人真人局不开 AI 托管，由倒计时超时随机扔牌维持流畅
     slot.socket = null;
     slot.isOnline = false;
-    const allowBotTakeover = !this.isMultiplayerHumanRoom();
+    const matchFinished = this.hasReachedRoundLimit();
+    if (matchFinished) slot.playerId = null;
+    const allowBotTakeover = !matchFinished && !this.isMultiplayerHumanRoom();
     if (allowBotTakeover) {
       slot.autoBot = true;
     }
@@ -392,7 +399,7 @@ export class MahjongRoom {
       }
     }
 
-    if (!this.hasOnlineHumans()) {
+    if (!matchFinished && !this.hasOnlineHumans()) {
       this.clearAllTimers();
       this.status = 'WAITING';
       this.engine = null;
@@ -596,6 +603,25 @@ export class MahjongRoom {
     this.broadcastRoomState();
   }
 
+  setRoundLimit(actorSeat: Seat, roundLimit: RoundLimit): void {
+    if (this.status !== 'WAITING') {
+      throw new RuleError('ROOM_IN_GAME', '对局开始后不可修改局数');
+    }
+    if (actorSeat !== this.hostSeat) {
+      throw new RuleError('HOST_ONLY', '仅房主可调整局数');
+    }
+    if (!isValidRoundLimit(roundLimit)) {
+      throw new RuleError('INVALID_ROUND_LIMIT', '局数仅支持 10 局、20 局、40 局或无限');
+    }
+    this.roundLimit = roundLimit;
+    this.broadcastRoomState();
+  }
+
+  private hasReachedRoundLimit(): boolean {
+    return this.status === 'FINISHED' && this.roundLimit !== 'unlimited'
+      && this.roundNumber >= this.roundLimit;
+  }
+
   private isMultiplayerHumanRoom(): boolean {
     let humans = 0;
     for (const s of this.seats) {
@@ -718,6 +744,9 @@ export class MahjongRoom {
   nextRound(actorSeat: Seat, seed?: number): void {
     if (!this.engine || this.engine.phase !== 'FINISHED') {
       throw new RuleError('ROUND_NOT_FINISHED', '当前局尚未结束');
+    }
+    if (this.hasReachedRoundLimit()) {
+      throw new RuleError('ROUND_LIMIT_REACHED', '已达到设定局数，本场牌局结束');
     }
     this.seats[actorSeat].isReady = true;
     this.engine.players[actorSeat].isReady = true;
@@ -871,6 +900,10 @@ export class MahjongRoom {
 
     if (this.engine.phase === 'FINISHED') {
       this.status = 'FINISHED';
+      if (this.hasReachedRoundLimit()) {
+        this.clearVoteTimer();
+        this.voteDissolve = null;
+      }
       const settlement = this.engine.settlement;
       if (settlement) {
         this.nextBanker = settlement.nextBankerSeat;
@@ -1054,6 +1087,7 @@ export class MahjongRoom {
       hostSeat: this.hostSeat,
       mySeat: viewerSeat,
       roundNumber: this.roundNumber,
+      roundLimit: this.roundLimit,
       botLevel: this.botLevel,
       discardTimeoutSec: this.discardTimeoutSec,
       askingTimeoutSec: this.askingTimeoutSec,

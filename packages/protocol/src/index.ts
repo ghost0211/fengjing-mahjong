@@ -54,7 +54,15 @@ export type TileSuit = 'man' | 'pin' | 'sou' | 'wind' | 'dragon';
 
 export type Seat = 0 | 1 | 2 | 3;
 export type Gender = 'male' | 'female';
-export type VoiceId = 'male' | 'female' | 'yunxi' | 'yunyang' | 'xiaoyi' | 'dongbei' | 'shanghai';
+export type VoiceId =
+  | 'male'
+  | 'female'
+  | 'yunxi'
+  | 'yunyang'
+  | 'xiaoyi'
+  | 'dongbei'
+  | 'shanghai'
+  | 'shanghai-male';
 
 export const DISCARD_TIMEOUT_OPTIONS = [10, 15, 20] as const;
 export type DiscardTimeoutSec = (typeof DISCARD_TIMEOUT_OPTIONS)[number];
@@ -71,6 +79,14 @@ export function isValidDiscardTimeoutSec(v: unknown): v is DiscardTimeoutSec {
 export function isValidAskingTimeoutSec(v: unknown): v is AskingTimeoutSec {
   return v === 5 || v === 7 || v === 10;
 }
+
+export const ROUND_LIMIT_OPTIONS = [10, 20, 40, 'unlimited'] as const;
+export type RoundLimit = (typeof ROUND_LIMIT_OPTIONS)[number];
+
+export function isValidRoundLimit(v: unknown): v is RoundLimit {
+  return v === 10 || v === 20 || v === 40 || v === 'unlimited';
+}
+
 export type BotLevel = 'casual' | 'standard' | 'master';
 
 export type BotArchetype =
@@ -272,6 +288,7 @@ export const VOICE_IDS: readonly VoiceId[] = [
   'xiaoyi',
   'dongbei',
   'shanghai',
+  'shanghai-male',
 ];
 
 export const VOICE_PACK_META: ReadonlyArray<{
@@ -286,7 +303,8 @@ export const VOICE_PACK_META: ReadonlyArray<{
   { id: 'yunyang', name: '云扬', tag: '磁性播音男', gender: 'male' },
   { id: 'xiaoyi', name: '晓伊', tag: '灵动俏皮女', gender: 'female' },
   { id: 'dongbei', name: '晓北', tag: '爽朗东北姐', gender: 'female' },
-  { id: 'shanghai', name: '沪语', tag: '地道上海话', gender: 'female' },
+  { id: 'shanghai', name: '沪语女声', tag: '地道上海话', gender: 'female' },
+  { id: 'shanghai-male', name: '沪语男声', tag: '上海话', gender: 'male' },
 ];
 
 export function isVoiceId(v: unknown): v is VoiceId {
@@ -520,6 +538,8 @@ export interface RoomStateView {
   hostSeat: Seat;
   mySeat: Seat;
   roundNumber: number;
+  /** 旧房服未提供时按无限局处理 */
+  roundLimit?: RoundLimit;
   botLevel: BotLevel;
   /** 联机出牌限时（秒）：10 / 15 / 20 */
   discardTimeoutSec: DiscardTimeoutSec;
@@ -574,6 +594,7 @@ export type ClientMessage =
       autoStart?: boolean;
       debugMode?: boolean;
       botLevel?: BotLevel;
+      roundLimit?: RoundLimit;
     }
   | {
       type: 'JOIN_ROOM';
@@ -590,6 +611,7 @@ export type ClientMessage =
   | { type: 'SWAP_SEAT'; targetSeat: Seat }
   | { type: 'SET_READY'; ready: boolean }
   | { type: 'SET_BOT_LEVEL'; level: BotLevel }
+  | { type: 'SET_ROUND_LIMIT'; roundLimit: RoundLimit }
   | { type: 'SET_TURN_TIMERS'; discardTimeoutSec?: DiscardTimeoutSec; askingTimeoutSec?: AskingTimeoutSec }
   | { type: 'START_GAME' }
   | { type: 'NEXT_ROUND' }

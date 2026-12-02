@@ -44,6 +44,7 @@ const ARCHETYPE_ICON: Record<BotArchetype, string> = {
 
 interface GameTableProps {
   view: PlayerView;
+  roundLimit?: number;
   settings: UserSettings;
   voiceChat: VoiceChatController;
   onUpdateSettings: (patch: Partial<UserSettings>) => void;
@@ -63,6 +64,7 @@ const MELD_TAG: Record<Meld['type'], string> = {
 
 export const GameTable: React.FC<GameTableProps> = ({
   view,
+  roundLimit,
   settings,
   voiceChat,
   onUpdateSettings,
@@ -77,6 +79,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [hintActive, setHintActive] = useState(false);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const roundLabel = `第 ${view.roundNumber}${roundLimit ? ` / ${roundLimit}` : ''} 局`;
   const toolsRef = useRef<HTMLDivElement>(null);
   const toolsButtonRef = useRef<HTMLButtonElement>(null);
   const [bannerState, setBannerState] = useState<{ text: string; seq: number } | null>(null);
@@ -618,7 +621,7 @@ export const GameTable: React.FC<GameTableProps> = ({
       <header className="table-topbar">
         <div className="table-top-left">
           <span className="top-chip top-chip-room">房号 {view.roomId}</span>
-          <span className="top-chip top-chip-round">第 {view.roundNumber} 局</span>
+          <span className="top-chip top-chip-round">{roundLabel}</span>
           <div
             className="baida-pill"
             title={
@@ -694,7 +697,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             >
               <div className="table-tools-room-info">
                 <span>房号 {view.roomId}</span>
-                <span>第 {view.roundNumber} 局</span>
+                <span>{roundLabel}</span>
               </div>
               {!isMultiplayer && (
                 <>

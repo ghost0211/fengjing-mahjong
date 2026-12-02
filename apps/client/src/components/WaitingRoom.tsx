@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ASKING_TIMEOUT_OPTIONS,
   DISCARD_TIMEOUT_OPTIONS,
+  ROUND_LIMIT_OPTIONS,
   WIND_LABELS,
   type BotArchetype,
   type BotLevel,
@@ -323,6 +324,26 @@ export const WaitingRoom: React.FC<WaitingRoomProps> = ({
 
           {/* 联机决策倒计时配置（出牌 10/15/20s + 碰杠决策 5/7/10s） */}
           <div className="room-config-card">
+            <div className="room-config-row">
+              <span className="room-config-label">局数</span>
+              <div className="timer-seg" role="group" aria-label="局数">
+                {ROUND_LIMIT_OPTIONS.map((limit) => {
+                  const selected = (room.roundLimit ?? 'unlimited') === limit;
+                  return (
+                    <button
+                      key={limit}
+                      type="button"
+                      disabled={!isHost || room.roundLimit === undefined}
+                      aria-pressed={selected}
+                      className={`timer-pill ${selected ? 'active' : ''}`}
+                      onClick={() => onSend({ type: 'SET_ROUND_LIMIT', roundLimit: limit })}
+                    >
+                      {limit === 'unlimited' ? '无限' : `${limit}局`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="room-config-row">
               <span className="room-config-label">⏱ 出牌限时</span>
               <div className="timer-seg">

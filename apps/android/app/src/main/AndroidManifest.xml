@@ -44,6 +44,12 @@
             </intent-filter>
         </activity>
 
+        <provider
+            android:name=".SettlementShareProvider"
+            android:authorities="com.fengjing.mahjong.settlement-share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name=".LanForegroundService"
             android:exported="false"
