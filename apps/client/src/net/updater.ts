@@ -7,7 +7,7 @@
 
 import { isIosApp } from './iosApp.js';
 
-export const APP_BUILD_VERSION = '2.5.0';
+export const APP_BUILD_VERSION = '2.6.0';
 export const DEFAULT_RELEASE_REPO = 'ghost0211/fengjing-mahjong';
 export const DEFAULT_MANIFEST_URL = `https://github.com/${DEFAULT_RELEASE_REPO}/releases/latest/download/latest.json`;
 export const FALLBACK_GITHUB_API_URL = `https://api.github.com/repos/${DEFAULT_RELEASE_REPO}/releases/latest`;
