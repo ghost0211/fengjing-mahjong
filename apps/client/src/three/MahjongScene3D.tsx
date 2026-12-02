@@ -1181,15 +1181,15 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
     // 起手发牌每批次飞牌弧线效果（从刚刚抓走的两墩 4 张牌整块飞往接牌方）
     if (intro.stage === 'dealing' && intro.dealStep > 0 && intro.dealStep !== eng.lastDealStepAnimated) {
       eng.lastDealStepAnimated = intro.dealStep;
-      const sourceIdx = Math.max(0, drawnFromOrder - 2);
+      const pairBatch = intro.dealStep <= 12;
+      const sourceIdx = drawnFromOrder - (pairBatch ? 4 : 1);
       const srcSlot = drawOrder[sourceIdx];
       if (srcSlot) {
         const srcRel = relSeat(srcSlot.ws);
         const { x: sx, z: sz, rotY: sRotY } = getWallSlotWorldPos(srcRel, srcSlot.stackIdx, wallRadius, wallStep);
-        const receiverSeat =
-          intro.dealStep <= 12
-            ? (((view.banker + intro.dealStep - 1) % 4) as Seat)
-            : view.banker;
+        const receiverSeat = pairBatch
+          ? (((view.banker + intro.dealStep - 1) % 4) as Seat)
+          : view.banker;
         const recvRel = relSeat(receiverSeat);
         const targetMap: Record<number, THREE.Vector3> = {
           0: new THREE.Vector3(0, 1.0, handBaseZ - 0.5),
@@ -1198,13 +1198,13 @@ export const MahjongScene3D: React.FC<MahjongScene3DProps> = ({
           3: new THREE.Vector3(-(oppStandAxis - 0.15), 0.7, 0),
         };
         const burstGroup = new THREE.Group();
-        const cols = intro.dealStep <= 12 ? 2 : 1;
-        const layers = intro.dealStep <= 12 ? 2 : 1;
+        const cols = pairBatch ? 2 : 1;
+        const layers = pairBatch ? 2 : 1;
         for (let b = 0; b < cols; b++) {
           for (let ly = 0; ly < layers; ly++) {
             const ft = createTileMeshGroup(null, { faceDown: true, scale: wallScale });
             ft.position.set(
-              (b - (cols - 1) / 2) * wallStep,
+              b * wallStep,
               TILE_D * wallScale * (ly + 1),
               0,
             );

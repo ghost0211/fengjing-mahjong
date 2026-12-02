@@ -234,7 +234,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const introCeremonyText = (() => {
     const [d1, d2] = openingDice.dice;
     if (intro.stage === 'dice') {
-      return `庄家掷骰 ${d1} + ${d2} = ${openingDice.sum} 点 · ${describeRelativeToBanker(openingDice.openWallSeat)}左起第 ${openingDice.startStackFromLeft} 堆开门`;
+      return `庄家掷骰 ${d1} + ${d2} = ${openingDice.sum} 点 · ${describeRelativeToBanker(openingDice.openWallSeat)}左起第 ${openingDice.startStackFromLeft} 堆起摸`;
     }
     if (intro.stage === 'dealing') {
       return `掷出 ${d1} + ${d2} = ${openingDice.sum} 点 · 翻出百搭 ${tileToZhName(view.baida)} · 抓牌中（余 ${liveDisplayWallCount} 张）`;

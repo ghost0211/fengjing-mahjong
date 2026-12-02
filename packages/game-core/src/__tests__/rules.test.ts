@@ -393,15 +393,20 @@ describe('枫泾麻将规则引擎 — 漏洞回归与边界校验', () => {
         const info = computeOpeningDiceInfo(banker, d1, d2);
         assert.equal(info.sum, d1 + d2);
         assert.equal(info.openWallSeat, expectMap[d1 + d2]);
-        assert.equal(info.startStackFromLeft, Math.min(d1, d2));
+        assert.equal(info.startStackFromLeft, Math.min(d1, d2) + 1);
         assert.equal(info.baidaWallSeat, ((info.openWallSeat + 3) % 4) as Seat);
         assert.equal(info.baidaStackFromRight, Math.max(d1, d2));
       }
     }
-    const st = createRoundState(makeSeats(), { banker: 2, seed: 888 });
-    assert.ok(st.openingDice.dice[0] >= 1 && st.openingDice.dice[0] <= 6);
-    assert.ok(st.openingDice.dice[1] >= 1 && st.openingDice.dice[1] <= 6);
-    assert.equal(st.openingDice.baidaWallSeat, ((st.openingDice.openWallSeat + 3) % 4) as Seat);
+    const st = createRoundState(makeSeats(), { banker: 2, seed: 125 });
+    assert.deepEqual(st.openingDice, {
+      dice: [2, 3],
+      sum: 5,
+      openWallSeat: 2,
+      startStackFromLeft: 3,
+      baidaWallSeat: 1,
+      baidaStackFromRight: 3,
+    });
   });
 
   it('严禁碰牌后不打牌直接胡牌：即使碰后手牌满足 canWin，引擎必须拒绝 WIN 且机器人/提示只能选出牌', () => {

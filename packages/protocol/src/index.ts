@@ -452,7 +452,7 @@ export interface OpeningDiceInfo {
   sum: number;
   /** 开门摸牌所在牌墙座位（4的倍数=庄家上家，非4但2的倍数=下家，3/7/11=对家，5/9=庄家） */
   openWallSeat: Seat;
-  /** 从开门牌墙从左往右第几堆开始摸牌（1..6，取两骰较小值） */
+  /** 开门牌墙从左往右跳过较小点数的牌堆，从下一堆开始摸（2..7） */
   startStackFromLeft: number;
   /** 翻百搭所在牌墙座位（开门牌墙的上一家） */
   baidaWallSeat: Seat;
@@ -477,7 +477,7 @@ export function computeOpeningDiceInfo(banker: Seat, d1: number, d2: number): Op
     dice: [c1, c2],
     sum,
     openWallSeat,
-    startStackFromLeft: Math.min(c1, c2),
+    startStackFromLeft: Math.min(c1, c2) + 1,
     baidaWallSeat,
     baidaStackFromRight: Math.max(c1, c2),
   };
