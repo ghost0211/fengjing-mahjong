@@ -32,7 +32,7 @@ const minNativeVersion = (process.env.MIN_NATIVE_VERSION || '2.3.0').trim().repl
 const repo = process.env.GITHUB_REPOSITORY || 'ghost0211/fengjing-mahjong';
 const notes = (
   process.env.RELEASE_NOTES ||
-  `枫泾麻将 ${tag} 移动端体验与 iOS 客户端升级：\n• 新增 iOS / iPadOS 原生横屏客户端工程（离线牌桌、3D 实景、语音包、局域网邀请链接直连与原生剪贴板）；\n• 全面重构手机横屏界面：大厅、等候室、结算弹窗同屏紧凑适配，牌桌顶部工具收纳至「更多」菜单；\n• 手机横屏 3D 牌桌视角与手牌/牌河/牌墙/副露等比放大，触摸点选更跟手，安卓/iOS 原生端默认 3D 立体实景；\n• 安卓新版 APK 新增挖孔屏与底部手势条原生安全区注入，以及「局域网/IP」粘贴房主链接自动识别地址与 6 位房号。`
+  `枫泾麻将 ${tag} 新特性与规则修复：\n• 修复开局掷骰起摸位置：严格按规则跳过较小点数牌堆、从下一堆起摸，同步修正 3D 抓牌飞牌起点与百搭移尾时机；\n• 3D / 2.5D 杠牌全面升级为拟真叠放样式（第 4 张牌叠放于中间牌上方，节省副露横向空间，暗杠视角同步清晰区分）；\n• 新增房主局数限制（10 局 / 20 局 / 40 局 / 无限）与本场结束结算战绩图分享（安卓/iOS 原生系统分享面板、桌面端一键导出 PNG）；\n• 内置第 8 套语音包「沪语男声」（全套 65 句上海话男声配音）。`
 ).trim();
 
 mkdirSync(outDir, { recursive: true });
